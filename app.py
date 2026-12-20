@@ -1,4 +1,6 @@
+import html
 import re
+import textwrap
 import uuid
 from datetime import date, datetime, timedelta
 
@@ -9,8 +11,9 @@ import streamlit as st
 from google import genai
 from google.oauth2.service_account import Credentials
 
+
 # ==============================================================================
-# 1. CONFIGURAÇÃO DA PÁGINA E VISUAL (CARDS 3D + GLASSMORPHISM)
+# 1. CONFIGURAÇÃO DA PÁGINA E VISUAL (MODERNO, LIMPO E ALTO CONTRASTE)
 # ==============================================================================
 st.set_page_config(
     page_title="QG de Estudos",
@@ -22,85 +25,162 @@ st.set_page_config(
 
 def aplicar_css():
     st.markdown(
-        """
-        <style>
-        [data-testid="stAppViewContainer"] {
-            background: radial-gradient(circle at top left, #172033 0%, #0d111a 55%, #090c12 100%);
-            color: #e6ecf5;
-        }
-        [data-testid="stSidebar"] {
-            background: rgba(15, 21, 34, 0.92);
-            border-right: 1px solid rgba(148, 163, 184, 0.14);
-        }
-        .card-3d {
-            background: linear-gradient(145deg, rgba(30, 41, 59, 0.78), rgba(15, 23, 42, 0.88));
-            border: 1px solid rgba(99, 102, 241, 0.25);
-            border-top: 1px solid rgba(148, 163, 184, 0.28);
-            border-radius: 16px;
-            padding: 18px 20px;
-            box-shadow: 0 14px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-            transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
-            margin-bottom: 12px;
-        }
-        .card-3d:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 22px 36px rgba(0, 0, 0, 0.55), 0 0 18px rgba(99, 102, 241, 0.22);
-            border-color: rgba(129, 140, 248, 0.6);
-        }
-        .card-label {
-            font-size: 0.78rem;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            color: #94a3b8;
-            margin-bottom: 4px;
-        }
-        .card-value {
-            font-size: 1.65rem;
-            font-weight: 700;
-            color: #f8fafc;
-            line-height: 1.15;
-        }
-        .card-sub {
-            font-size: 0.84rem;
-            color: #cbd5e1;
-            margin-top: 6px;
-        }
-        .badge-meta {
-            display: inline-block;
-            padding: 2px 10px;
-            border-radius: 999px;
-            font-size: 0.72rem;
-            font-weight: 600;
-            background: rgba(56, 189, 248, 0.16);
-            color: #7dd3fc;
-            border: 1px solid rgba(56, 189, 248, 0.35);
-            margin-bottom: 6px;
-        }
-        .badge-done {
-            background: rgba(34, 197, 94, 0.16);
-            color: #86efac;
-            border: 1px solid rgba(34, 197, 94, 0.35);
-        }
-        .stTabs [data-baseweb="tab"] {
-            font-weight: 600;
-            padding: 10px 16px;
-        }
-        </style>
-        """,
+        textwrap.dedent(
+            """
+            <style>
+            [data-testid="stAppViewContainer"] {
+                background: linear-gradient(180deg, #0f172a 0%, #0b1120 100%);
+                color: #e2e8f0;
+            }
+            [data-testid="stHeader"] {
+                background: rgba(15, 23, 42, 0.85);
+            }
+            [data-testid="stSidebar"] {
+                background: #0d1526;
+                border-right: 1px solid rgba(148, 163, 184, 0.16);
+            }
+            /* Alto contraste em rótulos mesmo se o tema base do Streamlit Cloud estiver em Light */
+            [data-testid="stAppViewContainer"] h1,
+            [data-testid="stAppViewContainer"] h2,
+            [data-testid="stAppViewContainer"] h3,
+            [data-testid="stAppViewContainer"] h4,
+            [data-testid="stAppViewContainer"] h5,
+            [data-testid="stSidebar"] h1,
+            [data-testid="stSidebar"] h2,
+            [data-testid="stSidebar"] h3,
+            [data-testid="stSidebar"] label,
+            [data-testid="stWidgetLabel"] label,
+            [data-testid="stWidgetLabel"] p,
+            [data-testid="stCheckbox"] label,
+            [data-testid="stCheckbox"] p,
+            [data-testid="stRadio"] label,
+            [data-testid="stRadio"] p,
+            [data-testid="stExpander"] summary p {
+                color: #e2e8f0 !important;
+            }
+            [data-testid="stCaptionContainer"],
+            [data-testid="stCaptionContainer"] p {
+                color: #94a3b8 !important;
+            }
+            .stTabs [data-baseweb="tab"] {
+                color: #94a3b8 !important;
+                font-weight: 600;
+                padding: 10px 16px;
+            }
+            .stTabs [aria-selected="true"] {
+                color: #38bdf8 !important;
+            }
+            .kpi-card {
+                background: rgba(30, 41, 59, 0.68);
+                border: 1px solid rgba(148, 163, 184, 0.18);
+                border-radius: 14px;
+                padding: 18px 20px;
+                margin-bottom: 12px;
+                transition: border-color 0.2s ease, transform 0.2s ease;
+            }
+            .kpi-card:hover {
+                border-color: rgba(56, 189, 248, 0.5);
+                transform: translateY(-2px);
+            }
+            .kpi-label {
+                font-size: 0.76rem;
+                text-transform: uppercase;
+                letter-spacing: 0.08em;
+                color: #94a3b8;
+                margin-bottom: 6px;
+            }
+            .kpi-value {
+                font-size: 1.75rem;
+                font-weight: 700;
+                color: #f8fafc;
+                line-height: 1.15;
+            }
+            .kpi-sub {
+                font-size: 0.82rem;
+                color: #cbd5e1;
+                margin-top: 6px;
+            }
+            .meta-card {
+                background: rgba(30, 41, 59, 0.60);
+                border: 1px solid rgba(148, 163, 184, 0.16);
+                border-left: 4px solid #38bdf8;
+                border-radius: 12px;
+                padding: 16px 18px;
+                margin-bottom: 8px;
+            }
+            .meta-card.done {
+                border-left-color: #10b981;
+                opacity: 0.92;
+            }
+            .badge-meta {
+                display: inline-block;
+                padding: 2px 10px;
+                border-radius: 999px;
+                font-size: 0.72rem;
+                font-weight: 600;
+                background: rgba(56, 189, 248, 0.14);
+                color: #7dd3fc;
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                margin-bottom: 6px;
+            }
+            .badge-done {
+                background: rgba(16, 185, 129, 0.14);
+                color: #6ee7b7;
+                border: 1px solid rgba(16, 185, 129, 0.35);
+            }
+            .checklist-title {
+                color: #f1f5f9;
+                font-size: 0.95rem;
+                line-height: 1.45;
+                padding-top: 2px;
+            }
+            .checklist-title.done {
+                color: #94a3b8;
+                text-decoration: line-through;
+            }
+            .checklist-meta {
+                color: #6ee7b7;
+                font-size: 0.78rem;
+                margin-top: 2px;
+            }
+            .checklist-link {
+                color: #38bdf8 !important;
+                font-size: 0.84rem;
+                text-decoration: none;
+            }
+            .prog-label {
+                color: #e2e8f0;
+                font-weight: 700;
+                font-size: 0.92rem;
+                padding-top: 2px;
+                text-align: right;
+            }
+            </style>
+            """
+        ).strip(),
         unsafe_allow_html=True,
     )
 
 
+def esc(val) -> str:
+    return html.escape(str(val or ""), quote=True)
+
+
+def url_segura(url: str) -> str:
+    u = str(url or "").strip()
+    if u.lower().startswith(("https://", "http://")):
+        return html.escape(u, quote=True)
+    return ""
+
+
 def render_card(label: str, valor: str, sub: str = ""):
-    sub_html = f'<div class="card-sub">{sub}</div>' if sub else ""
+    sub_html = f'<div class="kpi-sub">{esc(sub)}</div>' if sub else ""
     st.markdown(
-        f"""
-        <div class="card-3d">
-            <div class="card-label">{label}</div>
-            <div class="card-value">{valor}</div>
-            {sub_html}
-        </div>
-        """,
+        f'<div class="kpi-card">'
+        f'<div class="kpi-label">{esc(label)}</div>'
+        f'<div class="kpi-value">{esc(valor)}</div>'
+        f"{sub_html}"
+        f"</div>",
         unsafe_allow_html=True,
     )
 
@@ -116,8 +196,48 @@ def limpar_cpf(val) -> str:
     return digitos.zfill(11) if digitos else ""
 
 
+def limpar_id(val) -> str:
+    s = str(val or "").strip()
+    if s.endswith(".0") and s[:-2].isdigit():
+        s = s[:-2]
+    return s
+
+
+def norm_str_series(serie: pd.Series) -> pd.Series:
+    return serie.fillna("").astype(str).str.strip()
+
+
+def col_series(df: pd.DataFrame, nome_col: str, default: str = "") -> pd.Series:
+    if nome_col in df.columns:
+        return norm_str_series(df[nome_col])
+    return pd.Series([default] * len(df), index=df.index, dtype="object")
+
+
+def clamp_int(val: int, minimo: int, maximo: int) -> int:
+    return max(minimo, min(maximo, int(val)))
+
+
 def para_bool(val) -> bool:
-    return str(val or "").strip().upper() in {"TRUE", "VERDADEIRO", "SIM", "1", "S", "YES"}
+    return str(val or "").strip().upper() in {
+        "TRUE",
+        "VERDADEIRO",
+        "SIM",
+        "1",
+        "S",
+        "YES",
+    }
+
+
+def esta_concluido(val) -> bool:
+    return str(val or "").strip().lower() in {
+        "concluido",
+        "concluído",
+        "concluida",
+        "concluída",
+        "true",
+        "1",
+        "sim",
+    }
 
 
 def para_int(val, padrao: int = 0) -> int:
@@ -147,6 +267,28 @@ def parse_data(val) -> date | None:
     return None
 
 
+def parse_datas_series(serie: pd.Series) -> pd.Series:
+    """Converte série de datas aceitando ISO (YYYY-MM-DD[ HH:MM:SS]) e BR (DD/MM/YYYY)."""
+    s = norm_str_series(serie)
+    dt = pd.to_datetime(s, errors="coerce", format="ISO8601")
+    faltando = dt.isna() & (s != "")
+    if faltando.any():
+        dt.loc[faltando] = pd.to_datetime(
+            s.loc[faltando], errors="coerce", dayfirst=True
+        )
+    return dt.dt.normalize()
+
+
+def fmt_horas(minutos: float) -> str:
+    minutos_int = int(round(max(0.0, float(minutos))))
+    h, m = divmod(minutos_int, 60)
+    if h == 0:
+        return f"{m} min"
+    if m == 0:
+        return f"{h}h"
+    return f"{h}h {m:02d}min"
+
+
 def segunda_da_semana(d: date | None = None) -> str:
     ref = d or date.today()
     return (ref - timedelta(days=ref.weekday())).isoformat()
@@ -157,11 +299,7 @@ def novo_id(prefixo: str) -> str:
 
 
 def validar_secrets_basicos() -> list[str]:
-    faltando = []
-    for chave in ("SHEET_ID", "gcp_service_account"):
-        if chave not in st.secrets:
-            faltando.append(chave)
-    return faltando
+    return [c for c in ("SHEET_ID", "gcp_service_account") if c not in st.secrets]
 
 
 @st.cache_resource(show_spinner=False)
@@ -218,7 +356,6 @@ def _ler_aba_cached(nome_aba: str, versao: int) -> pd.DataFrame:
     n_cols = len(cabecalhos)
     ajustadas = [r[:n_cols] + [""] * max(0, n_cols - len(r)) for r in linhas]
     df = pd.DataFrame(ajustadas, columns=cabecalhos)
-    # Remove linhas completamente vazias
     mascara_vazia = df.apply(lambda row: all(str(v).strip() == "" for v in row), axis=1)
     return df[~mascara_vazia].reset_index(drop=True)
 
@@ -233,6 +370,8 @@ def anexar_linhas(nome_aba: str, registros: list[dict]):
     sh = abrir_planilha()
     ws = obter_worksheet(sh, nome_aba)
     cabecalhos = [str(c).strip() for c in ws.row_values(1)]
+    if not cabecalhos:
+        raise ValueError(f"Aba '{nome_aba}' sem cabeçalho na linha 1.")
     linhas = [[reg.get(col, "") for col in cabecalhos] for reg in registros]
     ws.append_rows(linhas, value_input_option="RAW")
     invalidar_aba(nome_aba)
@@ -255,12 +394,12 @@ def upsert_por_chave(
         raise ValueError(f"Coluna '{col_chave}' não encontrada em '{nome_aba}'.")
 
     idx_chave = cabecalhos.index(col_chave)
-    alvo = limpar_cpf(valor_chave) if is_cpf else str(valor_chave).strip()
+    alvo = limpar_cpf(valor_chave) if is_cpf else limpar_id(valor_chave)
     nova_linha = [registro.get(col, "") for col in cabecalhos]
 
     for num_linha, row in enumerate(valores[1:], start=2):
         atual = row[idx_chave] if idx_chave < len(row) else ""
-        atual_norm = limpar_cpf(atual) if is_cpf else str(atual).strip()
+        atual_norm = limpar_cpf(atual) if is_cpf else limpar_id(atual)
         if atual_norm == alvo:
             fim_col = col_para_letra(len(cabecalhos))
             ws.update(
@@ -282,9 +421,13 @@ def salvar_progresso_lote(id_usuario: str, tipo_item: str, alteracoes: list[dict
     sh = abrir_planilha()
     ws = obter_worksheet(sh, "progresso_checklist")
     valores = ws.get_all_values()
+    if not valores:
+        raise ValueError("Aba 'progresso_checklist' sem cabeçalho na linha 1.")
     cabecalhos = [str(c).strip() for c in valores[0]]
     fim_col = col_para_letra(len(cabecalhos))
     hoje = date.today().isoformat()
+    tipo_norm = tipo_item.strip().lower()
+    cpf_norm = limpar_cpf(id_usuario)
 
     mapa_linhas = {}
     for num_linha, row in enumerate(valores[1:], start=2):
@@ -293,30 +436,34 @@ def salvar_progresso_lote(id_usuario: str, tipo_item: str, alteracoes: list[dict
             for i in range(len(cabecalhos))
         }
         if (
-            limpar_cpf(row_dict.get("id_usuario", "")) == limpar_cpf(id_usuario)
-            and str(row_dict.get("tipo_item", "")).strip() == tipo_item
+            limpar_cpf(row_dict.get("id_usuario", "")) == cpf_norm
+            and str(row_dict.get("tipo_item", "")).strip().lower() == tipo_norm
         ):
-            mapa_linhas[str(row_dict.get("id_item", "")).strip()] = (num_linha, row_dict)
+            item_k = limpar_id(row_dict.get("id_item", ""))
+            if item_k:
+                mapa_linhas[item_k] = (num_linha, row_dict)
 
     updates = []
     novos = []
 
     for alt in alteracoes:
-        id_item = str(alt["id_item"]).strip()
+        id_item = limpar_id(alt["id_item"])
         concluido = bool(alt["concluido"])
+        if not id_item:
+            continue
 
         if id_item in mapa_linhas:
             num_linha, reg = mapa_linhas[id_item]
-            status_atual = str(reg.get("status", "")).strip()
+            ja_estava_ok = esta_concluido(reg.get("status", ""))
             qtd_atual = para_int(reg.get("qtd_conclusoes", 0), 0)
             novo_status = "concluido" if concluido else "pendente"
 
-            if concluido and status_atual != "concluido":
+            if concluido and not ja_estava_ok:
                 reg["qtd_conclusoes"] = qtd_atual + 1
-                if not reg.get("data_primeira_conclusao"):
+                if not str(reg.get("data_primeira_conclusao", "")).strip():
                     reg["data_primeira_conclusao"] = hoje
                 reg["data_ultima_conclusao"] = hoje
-            elif concluido and tipo_item == "lei_seca" and alt.get("nova_leitura"):
+            elif concluido and tipo_norm == "lei_seca" and alt.get("nova_leitura"):
                 reg["qtd_conclusoes"] = qtd_atual + 1
                 reg["data_ultima_conclusao"] = hoje
 
@@ -330,8 +477,8 @@ def salvar_progresso_lote(id_usuario: str, tipo_item: str, alteracoes: list[dict
         elif concluido:
             reg_novo = {
                 "id_progresso": novo_id("PRG"),
-                "id_usuario": limpar_cpf(id_usuario),
-                "tipo_item": tipo_item,
+                "id_usuario": cpf_norm,
+                "tipo_item": tipo_norm,
                 "id_item": id_item,
                 "status": "concluido",
                 "qtd_conclusoes": 1,
@@ -355,7 +502,8 @@ def ler_disciplinas_norm() -> pd.DataFrame:
         df["disciplina"] = df["disciplina_objetivo"]
     for col in ("id_assunto", "id_concurso", "nome_completo", "disciplina", "assunto_titulo"):
         if col in df.columns:
-            df[col] = df[col].astype(str).str.strip()
+            fn = limpar_id if col in ("id_assunto", "id_concurso") else (lambda v: str(v or "").strip())
+            df[col] = df[col].apply(fn)
     return df
 
 
@@ -379,16 +527,14 @@ def chamar_gemini(prompt: str) -> str:
 # 4. TELA DE LOGIN
 # ==============================================================================
 def tela_login():
-    _, col_centro, _ = st.columns([1, 1.3, 1])
+    _, col_centro, _ = st.columns([1, 1.25, 1])
     with col_centro:
         st.markdown(
-            """
-            <div class="card-3d" style="text-align:center; margin-top:40px;">
-                <div class="card-label">Planejamento Inteligente</div>
-                <div style="font-size:2.1rem; font-weight:800; color:#f8fafc;">🎯 QG de Estudos</div>
-                <div class="card-sub">Bruno · Milena · Silvania</div>
-            </div>
-            """,
+            '<div class="kpi-card" style="text-align:center; margin-top:44px;">'
+            '<div class="kpi-label">Planejamento Inteligente</div>'
+            '<div style="font-size:2.1rem; font-weight:800; color:#f8fafc;">🎯 QG de Estudos</div>'
+            '<div class="kpi-sub">Bruno · Milena · Silvania</div>'
+            "</div>",
             unsafe_allow_html=True,
         )
         with st.form("form_login"):
@@ -405,6 +551,9 @@ def tela_login():
 
                 col_id = "id_usuario" if "id_usuario" in df_u.columns else "cpf"
                 col_senha = "senha" if "senha" in df_u.columns else "senha_hash"
+                if col_id not in df_u.columns or col_senha not in df_u.columns:
+                    st.error("Colunas de identificação/senha não encontradas na aba 'usuarios'.")
+                    return
 
                 cpf_alvo = limpar_cpf(cpf_in)
                 df_u["_cpf_norm"] = df_u[col_id].apply(limpar_cpf)
@@ -422,7 +571,7 @@ def tela_login():
                 st.session_state["user"] = {
                     "id_usuario": row["_cpf_norm"],
                     "nome": str(row.get("nome_usuario", "")).strip(),
-                    "id_concurso": str(row.get("id_concurso", "")).strip(),
+                    "id_concurso": limpar_id(row.get("id_concurso", "")),
                     "is_admin": para_bool(row.get("is_admin", False)),
                 }
                 st.rerun()
@@ -436,300 +585,719 @@ def tela_login():
 def aba_metas(user: dict):
     st.subheader("Metas da Semana")
     semana_atual = segunda_da_semana()
-    st.caption(f"Semana iniciada em: **{semana_atual}**")
+    st.caption(
+        f"Semana iniciada em **{semana_atual}** · "
+        "Todo registro de tempo de estudo acontece aqui nas metas."
+    )
+
+    df_disc = ler_disciplinas_norm()
+    lista_mat = (
+        sorted(
+            df_disc[df_disc["id_concurso"] == user["id_concurso"]]["disciplina"]
+            .replace("", pd.NA)
+            .dropna()
+            .unique()
+            .tolist()
+        )
+        if not df_disc.empty and "disciplina" in df_disc.columns and "id_concurso" in df_disc.columns
+        else []
+    )
+    opcoes_mat = lista_mat if lista_mat else ["Geral"]
+
+    # Criação manual de meta enquanto o gerador automático por IA (v2) não entra
+    with st.expander("➕ Adicionar meta manual"):
+        with st.form("form_nova_meta", clear_on_submit=True):
+            c1, c2, c3 = st.columns([2, 1.3, 1])
+            disc_m = c1.selectbox("Disciplina", opcoes_mat)
+            tipo_m = c2.selectbox(
+                "Tipo de tarefa",
+                ["teoria", "lei_seca", "questoes", "revisao", "flashcards", "discursiva", "simulado"],
+            )
+            prev_m = c3.number_input("Previsto (min)", min_value=5, max_value=480, value=50, step=5)
+            titulo_m = st.text_input("Título da meta", placeholder="Ex.: Aula 01 — Princípios orçamentários")
+            instr_m = st.text_input("Observação / foco (opcional)")
+            criar_m = st.form_submit_button("Criar meta", type="primary", width="stretch")
+
+        if criar_m:
+            if not titulo_m.strip():
+                st.warning("Informe um título para a meta.")
+            else:
+                try:
+                    anexar_linhas(
+                        "metas_semanais",
+                        [
+                            {
+                                "id_meta": novo_id("META"),
+                                "id_usuario": user["id_usuario"],
+                                "semana_inicio": semana_atual,
+                                "tipo_meta": tipo_m,
+                                "id_concurso": user["id_concurso"],
+                                "disciplina": disc_m,
+                                "id_alvo": "",
+                                "titulo_meta": titulo_m.strip(),
+                                "instrucao_ia": instr_m.strip(),
+                                "tempo_previsto_min": int(prev_m),
+                                "status": "pendente",
+                                "data_conclusao": "",
+                            }
+                        ],
+                    )
+                    st.success("Meta criada!")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Erro ao criar meta: {exc}")
 
     df_metas = ler_aba("metas_semanais")
-    if df_metas.empty:
-        st.info(
-            "Nenhuma meta cadastrada ainda. Na próxima etapa (v2) vamos ligar o gerador "
-            "automático de metas semanais com o Gemini."
-        )
+    if df_metas.empty or "id_usuario" not in df_metas.columns:
+        st.info("Nenhuma meta cadastrada ainda. Use **Adicionar meta manual** acima para começar.")
         return
 
     df_metas["_u"] = df_metas["id_usuario"].apply(limpar_cpf)
     minhas = df_metas[df_metas["_u"] == user["id_usuario"]].copy()
     if minhas.empty:
-        st.info("Você ainda não tem metas geradas para esta semana.")
+        st.info("Você ainda não tem metas registradas. Crie a primeira acima!")
         return
 
-    for _, row in minhas.iterrows():
-        status = str(row.get("status", "pendente")).strip().lower()
-        badge_cls = "badge-meta badge-done" if status == "concluida" else "badge-meta"
+    filtro_metas = st.radio(
+        "Mostrar",
+        ["Pendentes", "Todas", "Concluídas"],
+        horizontal=True,
+        label_visibility="collapsed",
+        key="radio_filtro_metas",
+    )
+
+    minhas["_done"] = col_series(minhas, "status").apply(esta_concluido)
+    if filtro_metas == "Pendentes":
+        minhas = minhas[~minhas["_done"]]
+    elif filtro_metas == "Concluídas":
+        minhas = minhas[minhas["_done"]]
+
+    if minhas.empty:
+        st.info(f"Nenhuma meta em **{filtro_metas.lower()}** no momento.")
+        return
+
+    df_tempo = ler_aba("evolucao_tempo")
+    tempo_por_meta: dict[str, int] = {}
+    if not df_tempo.empty and "id_usuario" in df_tempo.columns and "id_meta" in df_tempo.columns:
+        df_t_u = df_tempo[df_tempo["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
+        if not df_t_u.empty:
+            df_t_u["_m"] = df_t_u["id_meta"].apply(limpar_id)
+            df_t_u["_min"] = col_series(df_t_u, "tempo_min").apply(lambda v: para_int(v, 0))
+            tempo_por_meta = df_t_u[df_t_u["_m"] != ""].groupby("_m")["_min"].sum().to_dict()
+
+    for idx_linha, (_, row) in enumerate(minhas.iterrows()):
+        id_meta_raw = limpar_id(row.get("id_meta", ""))
+        key_suf = id_meta_raw if id_meta_raw else f"row_{idx_linha}"
+        ja_done = bool(row["_done"])
+        tipo_meta = str(row.get("tipo_meta", "estudo")).strip() or "estudo"
+        disc_meta = str(row.get("disciplina", "")).strip()
+        titulo_meta = str(row.get("titulo_meta", "")).strip()
+        instr_meta = str(row.get("instrucao_ia", "")).strip()
+        prev_min = clamp_int(para_int(row.get("tempo_previsto_min", 50), 50), 1, 720)
+        feito_min = int(tempo_por_meta.get(id_meta_raw, 0)) if id_meta_raw else 0
+        dt_conc = str(row.get("data_conclusao", "")).strip()
+
+        badge_cls = "badge-meta badge-done" if ja_done else "badge-meta"
+        card_cls = "meta-card done" if ja_done else "meta-card"
+        status_txt = "CONCLUÍDA" if ja_done else "PENDENTE"
+        sub_instr = f'<div class="kpi-sub">{esc(instr_meta)}</div>' if instr_meta else ""
+        info_conc = f" · Concluída em {esc(dt_conc)}" if ja_done and dt_conc else ""
+
         st.markdown(
-            f"""
-            <div class="card-3d">
-                <span class="{badge_cls}">{row.get("tipo_meta", "meta").upper()} · {status.upper()}</span>
-                <div style="font-size:1.1rem; font-weight:700; color:#f8fafc;">
-                    {row.get("disciplina", "")} — {row.get("titulo_meta", "")}
-                </div>
-                <div class="card-sub">{row.get("instrucao_ia", "")}</div>
-                <div class="card-sub">⏱ Previsto: {row.get("tempo_previsto_min", 0)} min</div>
-            </div>
-            """,
+            f'<div class="{card_cls}">'
+            f'<span class="{badge_cls}">{esc(tipo_meta.upper())} · {status_txt}</span>'
+            f'<div style="font-size:1.08rem; font-weight:700; color:#f8fafc;">'
+            f"{esc(disc_meta)} — {esc(titulo_meta)}"
+            f"</div>"
+            f"{sub_instr}"
+            f'<div class="kpi-sub">⏱ Previsto: {fmt_horas(prev_min)} · Registrado: {fmt_horas(feito_min)}{info_conc}</div>'
+            f"</div>",
             unsafe_allow_html=True,
         )
 
+        label_exp = "⏱ Registrar tempo nesta meta" if not ja_done else "➕ Registrar tempo adicional"
+        with st.expander(label_exp):
+            with st.form(key=f"form_reg_meta_{key_suf}", clear_on_submit=True):
+                c1, c2, c3 = st.columns([1.2, 1, 1.4])
+                dt_exec = c1.date_input("Data", value=date.today(), key=f"dt_{key_suf}")
+                mins_exec = c2.number_input(
+                    "Tempo estudado (min)",
+                    min_value=1,
+                    max_value=720,
+                    value=prev_min,
+                    step=5,
+                    key=f"min_{key_suf}",
+                )
+                concluir_chk = c3.checkbox(
+                    "Marcar meta como concluída",
+                    value=not ja_done,
+                    key=f"chk_meta_{key_suf}",
+                )
+                salvar_exec = st.form_submit_button("💾 Salvar tempo", type="primary", width="stretch")
+
+            if salvar_exec:
+                if not id_meta_raw:
+                    st.warning("Esta linha está sem `id_meta` na planilha. Preencha um ID único para vincular o tempo.")
+                else:
+                    try:
+                        anexar_linhas(
+                            "evolucao_tempo",
+                            [
+                                {
+                                    "id_tempo": novo_id("TMP"),
+                                    "data_execucao": dt_exec.isoformat(),
+                                    "id_usuario": user["id_usuario"],
+                                    "id_concurso": user["id_concurso"],
+                                    "disciplina": disc_meta,
+                                    "id_assunto": limpar_id(row.get("id_alvo", "")),
+                                    "tipo_atividade": tipo_meta,
+                                    "tempo_min": int(mins_exec),
+                                    "id_meta": id_meta_raw,
+                                    "id_referencia": "",
+                                }
+                            ],
+                        )
+                        if concluir_chk:
+                            reg_meta = {
+                                "id_meta": id_meta_raw,
+                                "id_usuario": user["id_usuario"],
+                                "semana_inicio": str(row.get("semana_inicio", semana_atual)).strip(),
+                                "tipo_meta": tipo_meta,
+                                "id_concurso": limpar_id(row.get("id_concurso", user["id_concurso"])),
+                                "disciplina": disc_meta,
+                                "id_alvo": limpar_id(row.get("id_alvo", "")),
+                                "titulo_meta": titulo_meta,
+                                "instrucao_ia": instr_meta,
+                                "tempo_previsto_min": int(prev_min),
+                                "status": "concluida",
+                                "data_conclusao": dt_exec.isoformat(),
+                            }
+                            upsert_por_chave("metas_semanais", "id_meta", id_meta_raw, reg_meta)
+                        st.success(f"{int(mins_exec)} min registrados em {disc_meta}!")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Erro ao registrar tempo na meta: {exc}")
+
+
+def _render_lista_checklist(
+    itens: list[dict],
+    prog_map: dict,
+    user_id: str,
+    tipo_item: str,
+    chave_form: str,
+):
+    """Lista limpa de checkboxes em lote, sem expor IDs técnicos."""
+    vistos = set()
+    itens_unicos = []
+    for it in itens:
+        if it["id"] and it["id"] not in vistos:
+            vistos.add(it["id"])
+            itens_unicos.append(it)
+
+    if not itens_unicos:
+        st.info("Nenhum item disponível para esta disciplina.")
+        return
+
+    total = len(itens_unicos)
+    feitos = sum(1 for it in itens_unicos if prog_map.get((tipo_item, it["id"]), {}).get("concluido", False))
+    pct = (feitos / total) if total else 0.0
+
+    cp1, cp2 = st.columns([4.2, 1])
+    cp1.progress(pct)
+    cp2.markdown(
+        f'<div class="prog-label">{feitos}/{total} ({pct * 100:.0f}%)</div>',
+        unsafe_allow_html=True,
+    )
+
+    altura_box = min(480, max(160, total * 62 + 24))
+    with st.form(key=chave_form, border=False):
+        novos_estados = {}
+        with st.container(height=altura_box, border=True):
+            for it in itens_unicos:
+                item_id = it["id"]
+                info = prog_map.get((tipo_item, item_id), {})
+                marcado_atual = bool(info.get("concluido", False))
+                ultima = info.get("ultima", "")
+
+                c_chk, c_txt = st.columns([0.07, 0.93])
+                with c_chk:
+                    novo_val = st.checkbox(
+                        "Concluído",
+                        value=marcado_atual,
+                        key=f"chk_{user_id}_{tipo_item}_{item_id}",
+                        label_visibility="collapsed",
+                    )
+                with c_txt:
+                    cls_t = "checklist-title done" if marcado_atual else "checklist-title"
+                    href = url_segura(it.get("link", ""))
+                    link_html = (
+                        f' &nbsp;·&nbsp; <a class="checklist-link" href="{href}" target="_blank" rel="noopener noreferrer">Abrir norma ↗</a>'
+                        if href
+                        else ""
+                    )
+                    meta_html = (
+                        f'<div class="checklist-meta">✓ Concluído em {esc(ultima)}</div>'
+                        if marcado_atual and ultima
+                        else ""
+                    )
+                    st.markdown(
+                        f'<div class="{cls_t}">{esc(it["titulo"])}{link_html}</div>{meta_html}',
+                        unsafe_allow_html=True,
+                    )
+                novos_estados[item_id] = (marcado_atual, novo_val)
+
+        if st.form_submit_button("💾 Salvar alterações", type="primary", width="stretch"):
+            alteracoes = [
+                {"id_item": item_id, "concluido": bool(novo)}
+                for item_id, (antigo, novo) in novos_estados.items()
+                if bool(antigo) != bool(novo)
+            ]
+            if not alteracoes:
+                st.info("Nenhuma alteração para salvar.")
+            else:
+                try:
+                    with st.spinner(f"Salvando {len(alteracoes)} item(ns) em lote..."):
+                        salvar_progresso_lote(user_id, tipo_item, alteracoes)
+                    st.success(f"{len(alteracoes)} item(ns) atualizado(s)!")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Erro ao salvar checklist: {exc}")
+
 
 def aba_teoria_lei(user: dict):
-    st.subheader("Checklist de Estudo Teórico e Lei Seca")
+    st.subheader("Checklist de Estudo")
+    st.caption("Marque apenas o que você já concluiu e salve em lote. O tempo é registrado na aba **Metas**.")
 
     df_disc = ler_disciplinas_norm()
     df_prog = ler_aba("progresso_checklist")
 
     prog_map = {}
-    if not df_prog.empty:
+    if not df_prog.empty and "id_usuario" in df_prog.columns:
         df_prog["_u"] = df_prog["id_usuario"].apply(limpar_cpf)
         meu_prog = df_prog[df_prog["_u"] == user["id_usuario"]]
         for _, r in meu_prog.iterrows():
-            chave = (str(r.get("tipo_item", "")).strip(), str(r.get("id_item", "")).strip())
+            chave = (
+                str(r.get("tipo_item", "")).strip().lower(),
+                limpar_id(r.get("id_item", "")),
+            )
             prog_map[chave] = {
-                "concluido": str(r.get("status", "")).strip().lower() == "concluido",
+                "concluido": esta_concluido(r.get("status", "")),
                 "qtd": para_int(r.get("qtd_conclusoes", 0), 0),
                 "ultima": str(r.get("data_ultima_conclusao", "")).strip(),
             }
 
-    sub_teoria, sub_lei, sub_tempo = st.tabs(
-        ["📘 Aulas (Teoria)", "⚖️ Lei Seca", "⏱ Registrar Tempo Livre"]
-    )
+    sub_teoria, sub_lei = st.tabs(["📘 Aulas (Teoria)", "⚖️ Lei Seca"])
 
     with sub_teoria:
         minhas_disc = (
             df_disc[df_disc["id_concurso"] == user["id_concurso"]].copy()
-            if not df_disc.empty
+            if not df_disc.empty and "id_concurso" in df_disc.columns
             else pd.DataFrame()
         )
         if minhas_disc.empty:
             st.warning("Nenhuma aula encontrada para o seu concurso na aba 'disciplinas'.")
         else:
-            lista_mat = sorted(minhas_disc["disciplina"].dropna().unique().tolist())
-            mat_sel = st.selectbox("Disciplina:", lista_mat, key="sel_mat_teoria")
-            df_mat = minhas_disc[minhas_disc["disciplina"] == mat_sel].copy()
-            df_mat["Concluído"] = df_mat["id_assunto"].apply(
-                lambda x: prog_map.get(("teoria", x), {}).get("concluido", False)
+            lista_mat = sorted(
+                minhas_disc["disciplina"].replace("", pd.NA).dropna().unique().tolist()
             )
-            df_mat["Última conclusão"] = df_mat["id_assunto"].apply(
-                lambda x: prog_map.get(("teoria", x), {}).get("ultima", "")
+            mat_sel = st.selectbox("Disciplina", lista_mat, key="sel_mat_teoria")
+            df_mat = minhas_disc[minhas_disc["disciplina"] == mat_sel]
+            itens = [
+                {
+                    "id": limpar_id(r.get("id_assunto", "")),
+                    "titulo": str(r.get("assunto_titulo", "")).strip(),
+                    "link": "",
+                }
+                for _, r in df_mat.iterrows()
+                if limpar_id(r.get("id_assunto", ""))
+            ]
+            _render_lista_checklist(
+                itens=itens,
+                prog_map=prog_map,
+                user_id=user["id_usuario"],
+                tipo_item="teoria",
+                chave_form=f"form_teoria_{mat_sel}",
             )
-
-            col_exibir = ["id_assunto", "Concluído", "assunto_titulo", "Última conclusão"]
-            editado = st.data_editor(
-                df_mat[col_exibir],
-                hide_index=True,
-                width="stretch",
-                disabled=["id_assunto", "assunto_titulo", "Última conclusão"],
-                key=f"ed_teoria_{mat_sel}",
-            )
-
-            if st.button("💾 Salvar progresso desta disciplina", type="primary"):
-                orig = dict(zip(df_mat["id_assunto"], df_mat["Concluído"]))
-                alteracoes = [
-                    {"id_item": r["id_assunto"], "concluido": bool(r["Concluído"])}
-                    for _, r in editado.iterrows()
-                    if bool(r["Concluído"]) != bool(orig.get(r["id_assunto"], False))
-                ]
-                if not alteracoes:
-                    st.info("Nenhuma alteração pendente.")
-                else:
-                    try:
-                        with st.spinner("Salvando em lote na planilha..."):
-                            salvar_progresso_lote(user["id_usuario"], "teoria", alteracoes)
-                        st.success(f"{len(alteracoes)} item(ns) salvo(s)!")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Erro ao salvar checklist: {exc}")
 
     with sub_lei:
         df_lei = ler_aba("lei_seca")
-        if df_lei.empty:
+        if df_lei.empty or "id_concurso" not in df_lei.columns:
             st.info(
                 "A aba 'lei_seca' ainda está vazia. Assim que você cadastrar as normas lá, "
                 "o checklist aparecerá aqui."
             )
         else:
-            df_lei["id_concurso"] = df_lei["id_concurso"].astype(str).str.strip()
-            minhas_leis = df_lei[df_lei["id_concurso"] == user["id_concurso"]].copy()
+            df_lei["_c"] = df_lei["id_concurso"].apply(limpar_id)
+            minhas_leis = df_lei[df_lei["_c"] == user["id_concurso"]].copy()
             if minhas_leis.empty:
                 st.info("Nenhuma lei seca cadastrada para o seu concurso ainda.")
             else:
-                minhas_leis["Concluído"] = minhas_leis["id_lei"].apply(
-                    lambda x: prog_map.get(("lei_seca", str(x).strip()), {}).get("concluido", False)
+                disc_col = col_series(minhas_leis, "disciplina").replace("", "Geral")
+                minhas_leis["_disc"] = disc_col
+                lista_mat_lei = sorted(disc_col.unique().tolist())
+                mat_lei_sel = st.selectbox("Disciplina", lista_mat_lei, key="sel_mat_lei")
+                df_l_filt = minhas_leis[minhas_leis["_disc"] == mat_lei_sel]
+                itens_lei = [
+                    {
+                        "id": limpar_id(r.get("id_lei", "")),
+                        "titulo": f"{str(r.get('norma', '')).strip()} — {str(r.get('escopo_artigos', '')).strip()}".strip(" —"),
+                        "link": str(r.get("link_norma", "")).strip(),
+                    }
+                    for _, r in df_l_filt.iterrows()
+                    if limpar_id(r.get("id_lei", ""))
+                ]
+                _render_lista_checklist(
+                    itens=itens_lei,
+                    prog_map=prog_map,
+                    user_id=user["id_usuario"],
+                    tipo_item="lei_seca",
+                    chave_form=f"form_lei_{mat_lei_sel}",
                 )
-                minhas_leis["Releituras"] = minhas_leis["id_lei"].apply(
-                    lambda x: prog_map.get(("lei_seca", str(x).strip()), {}).get("qtd", 0)
-                )
-                cols_lei = ["id_lei", "Concluído", "disciplina", "norma", "escopo_artigos", "Releituras", "link_norma"]
-                cols_ok = [c for c in cols_lei if c in minhas_leis.columns]
-                ed_lei = st.data_editor(
-                    minhas_leis[cols_ok],
-                    hide_index=True,
-                    width="stretch",
-                    disabled=[c for c in cols_ok if c != "Concluído"],
-                    key="ed_lei_seca",
-                )
-                if st.button("💾 Salvar progresso de Lei Seca", type="primary"):
-                    orig = dict(zip(minhas_leis["id_lei"], minhas_leis["Concluído"]))
-                    alteracoes = [
-                        {"id_item": r["id_lei"], "concluido": bool(r["Concluído"])}
-                        for _, r in ed_lei.iterrows()
-                        if bool(r["Concluído"]) != bool(orig.get(r["id_lei"], False))
-                    ]
-                    if not alteracoes:
-                        st.info("Nenhuma alteração pendente.")
-                    else:
-                        try:
-                            with st.spinner("Salvando em lote..."):
-                                salvar_progresso_lote(user["id_usuario"], "lei_seca", alteracoes)
-                            st.success(f"{len(alteracoes)} item(ns) atualizado(s)!")
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(f"Erro ao salvar lei seca: {exc}")
 
-    with sub_tempo:
-        st.caption("Registre aqui sessões avulsas (sempre em minutos inteiros).")
-        lista_mat_t = (
-            sorted(
-                df_disc[df_disc["id_concurso"] == user["id_concurso"]]["disciplina"]
-                .dropna()
-                .unique()
-                .tolist()
-            )
-            if not df_disc.empty
-            else ["Geral"]
-        )
-        with st.form("form_tempo_avulso", clear_on_submit=True):
-            c1, c2, c3, c4 = st.columns(4)
-            dt_est = c1.date_input("Data", value=date.today())
-            disc_t = c2.selectbox("Disciplina", lista_mat_t)
-            tipo_t = c3.selectbox(
-                "Atividade",
-                ["teoria", "lei_seca", "questoes", "revisao", "flashcards", "discursiva", "simulado"],
-            )
-            mins_t = c4.number_input("Minutos", min_value=1, max_value=720, value=50, step=5)
-            salvar_t = st.form_submit_button("Registrar tempo", type="primary")
-        if salvar_t:
-            try:
-                anexar_linhas(
-                    "evolucao_tempo",
-                    [
-                        {
-                            "id_tempo": novo_id("TMP"),
-                            "data_execucao": dt_est.isoformat(),
-                            "id_usuario": user["id_usuario"],
-                            "id_concurso": user["id_concurso"],
-                            "disciplina": disc_t,
-                            "id_assunto": "",
-                            "tipo_atividade": tipo_t,
-                            "tempo_min": int(mins_t),
-                            "id_meta": "",
-                            "id_referencia": "",
-                        }
-                    ],
-                )
-                st.success(f"{int(mins_t)} min registrados em {disc_t}!")
-            except Exception as exc:
-                st.error(f"Erro ao registrar tempo: {exc}")
+
+def _layout_grafico(fig: go.Figure, altura: int = 320, titulo_y: str = "") -> go.Figure:
+    fig.update_layout(
+        height=altura,
+        margin=dict(l=12, r=24, t=22, b=18),
+        paper_bgcolor="rgba(15, 23, 42, 0.35)",
+        plot_bgcolor="rgba(0, 0, 0, 0)",
+        font=dict(color="#e2e8f0", size=12),
+        xaxis=dict(gridcolor="rgba(148, 163, 184, 0.12)", zeroline=False),
+        yaxis=dict(
+            title=titulo_y or None,
+            gridcolor="rgba(148, 163, 184, 0.12)",
+            zeroline=False,
+        ),
+        hoverlabel=dict(bgcolor="#0f172a", bordercolor="#334155", font=dict(color="#f8fafc")),
+        showlegend=False,
+    )
+    return fig
 
 
 def aba_desempenho(user: dict):
-    st.subheader("Painel de Desempenho")
+    st.subheader("Desempenho de Estudos")
+
+    periodo = st.radio(
+        "Período",
+        options=["7 dias", "30 dias", "90 dias", "Tudo"],
+        index=1,
+        horizontal=True,
+        label_visibility="collapsed",
+        key="radio_periodo_dash",
+    )
+
+    hoje = pd.Timestamp(date.today())
+    mapa_dias = {"7 dias": 7, "30 dias": 30, "90 dias": 90}
+    dt_corte = hoje - timedelta(days=mapa_dias[periodo] - 1) if periodo in mapa_dias else None
 
     df_disc = ler_disciplinas_norm()
     df_prog = ler_aba("progresso_checklist")
     df_tempo = ler_aba("evolucao_tempo")
+    df_questoes = ler_aba("evolucao_questoes")
+    df_cadernos = ler_aba("caderno_questoes")
 
     minhas_disc = (
         df_disc[df_disc["id_concurso"] == user["id_concurso"]].copy()
-        if not df_disc.empty
+        if not df_disc.empty and "id_concurso" in df_disc.columns
         else pd.DataFrame()
     )
-
-    concluidos_ids = set()
-    if not df_prog.empty:
-        df_prog["_u"] = df_prog["id_usuario"].apply(limpar_cpf)
-        ok = df_prog[
-            (df_prog["_u"] == user["id_usuario"])
-            & (df_prog["tipo_item"].astype(str).str.strip() == "teoria")
-            & (df_prog["status"].astype(str).str.strip().str.lower() == "concluido")
-        ]
-        concluidos_ids = set(ok["id_item"].astype(str).str.strip())
-
-    total_aulas = len(minhas_disc)
-    aulas_ok = (
-        int(minhas_disc["id_assunto"].isin(concluidos_ids).sum()) if total_aulas else 0
+    lista_disciplinas = (
+        sorted(minhas_disc["disciplina"].replace("", pd.NA).dropna().unique().tolist())
+        if not minhas_disc.empty and "disciplina" in minhas_disc.columns
+        else []
     )
-    pct_teoria = (aulas_ok / total_aulas * 100) if total_aulas else 0.0
+    total_aulas = len(minhas_disc)
 
-    minutos_total = 0
-    horas_por_disc = {}
-    if not df_tempo.empty:
-        df_tempo["_u"] = df_tempo["id_usuario"].apply(limpar_cpf)
-        meu_t = df_tempo[df_tempo["_u"] == user["id_usuario"]].copy()
-        if not meu_t.empty:
-            meu_t["_min"] = meu_t["tempo_min"].apply(lambda v: para_int(v, 0))
-            minutos_total = int(meu_t["_min"].sum())
-            horas_por_disc = (meu_t.groupby("disciplina")["_min"].sum() / 60.0).to_dict()
+    # Teoria concluída
+    concluidos_ids = set()
+    if not df_prog.empty and "id_usuario" in df_prog.columns:
+        ok = df_prog[
+            (df_prog["id_usuario"].apply(limpar_cpf) == user["id_usuario"])
+            & (col_series(df_prog, "tipo_item").str.lower() == "teoria")
+            & (col_series(df_prog, "status").apply(esta_concluido))
+        ]
+        concluidos_ids = set(col_series(ok, "id_item").apply(limpar_id))
 
-    k1, k2, k3 = st.columns(3)
+    aulas_ok = int(minhas_disc["id_assunto"].isin(concluidos_ids).sum()) if total_aulas else 0
+    pct_teoria = (aulas_ok / total_aulas * 100.0) if total_aulas else 0.0
+
+    # Tempo estudado (filtrado por usuário e período)
+    df_t = pd.DataFrame()
+    if not df_tempo.empty and "id_usuario" in df_tempo.columns:
+        df_t = df_tempo[df_tempo["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
+        if not df_t.empty:
+            df_t["data_dt"] = parse_datas_series(col_series(df_t, "data_execucao"))
+            df_t["tempo_min_num"] = pd.to_numeric(
+                col_series(df_t, "tempo_min").str.replace(",", ".", regex=False),
+                errors="coerce",
+            ).fillna(0.0)
+            df_t["disciplina_limpa"] = col_series(df_t, "disciplina").replace("", "Sem disciplina")
+            df_t["tipo_limpo"] = col_series(df_t, "tipo_atividade").replace("", "Outro")
+            if dt_corte is not None:
+                df_t = df_t[df_t["data_dt"] >= dt_corte]
+
+    tempo_total_min = float(df_t["tempo_min_num"].sum()) if not df_t.empty else 0.0
+
+    # Questões (cruzando evolucao_questoes com caderno_questoes pelo id_caderno)
+    df_q = pd.DataFrame()
+    acerto_geral = None
+    total_questoes_periodo = 0
+    if not df_questoes.empty and "id_usuario" in df_questoes.columns:
+        df_q = df_questoes[df_questoes["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
+        if not df_q.empty:
+            df_q["data_dt"] = parse_datas_series(col_series(df_q, "data_execucao"))
+            df_q["acertos_num"] = pd.to_numeric(col_series(df_q, "acertos"), errors="coerce").fillna(0.0)
+            df_q["total_num"] = pd.to_numeric(col_series(df_q, "total_questoes"), errors="coerce").fillna(0.0)
+            df_q["id_caderno_str"] = col_series(df_q, "id_caderno").apply(limpar_id)
+            if dt_corte is not None:
+                df_q = df_q[df_q["data_dt"] >= dt_corte]
+
+            if not df_q.empty:
+                total_questoes_periodo = int(df_q["total_num"].sum())
+                if total_questoes_periodo > 0:
+                    acerto_geral = df_q["acertos_num"].sum() / total_questoes_periodo * 100.0
+
+                if (
+                    not df_cadernos.empty
+                    and "id_caderno" in df_cadernos.columns
+                    and "disciplina" in df_cadernos.columns
+                ):
+                    df_cad_map = df_cadernos[["id_caderno", "disciplina"]].copy()
+                    df_cad_map["id_caderno_str"] = df_cad_map["id_caderno"].apply(limpar_id)
+                    df_cad_map["disciplina_limpa"] = col_series(df_cad_map, "disciplina").replace(
+                        "", "Sem disciplina"
+                    )
+                    df_q = df_q.merge(
+                        df_cad_map[["id_caderno_str", "disciplina_limpa"]].drop_duplicates("id_caderno_str"),
+                        on="id_caderno_str",
+                        how="left",
+                    )
+                    df_q["disciplina_limpa"] = df_q["disciplina_limpa"].fillna("Sem disciplina")
+                else:
+                    df_q["disciplina_limpa"] = "Sem disciplina"
+
+    # --- KPIs ---
+    k1, k2, k3, k4 = st.columns(4)
     with k1:
         render_card("Teoria concluída", f"{pct_teoria:.1f}%", f"{aulas_ok} de {total_aulas} aulas")
     with k2:
-        render_card("Tempo acumulado", f"{minutos_total / 60:.1f} h", f"{minutos_total} min registrados")
+        render_card(
+            f"Tempo acumulado ({periodo})",
+            fmt_horas(tempo_total_min),
+            f"{int(round(tempo_total_min))} min registrados",
+        )
     with k3:
-        render_card("Disciplinas ativas", str(minhas_disc["disciplina"].nunique() if total_aulas else 0))
+        render_card("Disciplinas", str(len(lista_disciplinas)), "No seu concurso")
+    with k4:
+        render_card(
+            "Acerto geral",
+            f"{acerto_geral:.1f}%" if acerto_geral is not None else "—",
+            f"{total_questoes_periodo} questões" if acerto_geral is not None else "Sem registros ainda",
+        )
 
-    if total_aulas == 0:
-        st.info("Cadastre as aulas do seu concurso na aba 'disciplinas' para gerar o gráfico 3D.")
-        return
+    st.divider()
 
-    resumo = (
-        minhas_disc.assign(feito=minhas_disc["id_assunto"].isin(concluidos_ids).astype(int))
-        .groupby("disciplina", as_index=False)
-        .agg(total_aulas=("id_assunto", "count"), aulas_ok=("feito", "sum"))
+    # --- GRÁFICO 1: EVOLUÇÃO DAS HORAS ESTUDADAS ---
+    col_ev1, col_ev2 = st.columns([3, 1.3])
+    col_ev1.markdown("#### Evolução das horas estudadas")
+    modo_tempo = col_ev2.radio(
+        "Agrupar evolução",
+        ["Por dia", "Por semana"],
+        horizontal=True,
+        label_visibility="collapsed",
+        key="radio_modo_tempo",
     )
-    resumo["pct_teoria"] = (resumo["aulas_ok"] / resumo["total_aulas"] * 100).round(1)
-    resumo["horas"] = resumo["disciplina"].map(lambda d: round(horas_por_disc.get(d, 0.0), 2))
-    resumo["restantes"] = resumo["total_aulas"] - resumo["aulas_ok"]
 
-    st.markdown("#### Visão 3D — Progresso Teórico × Horas Estudadas × Aulas Restantes")
-    fig = go.Figure(
-        data=[
-            go.Scatter3d(
-                x=resumo["pct_teoria"],
-                y=resumo["horas"],
-                z=resumo["restantes"],
-                text=resumo["disciplina"],
-                mode="markers+text",
-                textposition="top center",
-                textfont=dict(size=10, color="#cbd5e1"),
-                marker=dict(
-                    size=10,
-                    color=resumo["pct_teoria"],
-                    colorscale="Viridis",
-                    opacity=0.9,
-                    showscale=True,
-                    colorbar=dict(title="% Teoria"),
-                ),
-                hovertemplate=(
-                    "<b>%{text}</b><br>"
-                    "Teoria: %{x:.1f}%<br>"
-                    "Horas: %{y:.2f} h<br>"
-                    "Aulas restantes: %{z}<extra></extra>"
-                ),
+    if df_t.empty or df_t["data_dt"].dropna().empty:
+        st.info("Registre tempo pela aba **Metas** para acompanhar sua evolução diária e semanal.")
+    else:
+        df_t_valid = df_t.dropna(subset=["data_dt"]).copy()
+        df_t_valid["horas"] = df_t_valid["tempo_min_num"] / 60.0
+
+        if modo_tempo == "Por dia":
+            inicio = dt_corte if dt_corte is not None else df_t_valid["data_dt"].min()
+            fim = max(hoje, df_t_valid["data_dt"].max())
+            grade = pd.DataFrame({"data_dt": pd.date_range(inicio, fim, freq="D")})
+            agg = df_t_valid.groupby("data_dt", as_index=False)["horas"].sum()
+            serie_plot = grade.merge(agg, on="data_dt", how="left").fillna({"horas": 0.0})
+            x_vals = serie_plot["data_dt"]
+            y_vals = serie_plot["horas"]
+            hover_labels = serie_plot["data_dt"].dt.strftime("%d/%m/%Y")
+        else:
+            df_t_valid["semana"] = df_t_valid["data_dt"] - pd.to_timedelta(
+                df_t_valid["data_dt"].dt.weekday, unit="D"
             )
+            inicio_base = dt_corte if dt_corte is not None else df_t_valid["semana"].min()
+            inicio_s = inicio_base - timedelta(days=inicio_base.weekday())
+            fim_base = max(hoje, df_t_valid["semana"].max())
+            fim_s = fim_base - timedelta(days=fim_base.weekday())
+            grade = pd.DataFrame({"semana": pd.date_range(inicio_s, fim_s, freq="7D")})
+            agg = df_t_valid.groupby("semana", as_index=False)["horas"].sum()
+            serie_plot = grade.merge(agg, on="semana", how="left").fillna({"horas": 0.0})
+            x_vals = serie_plot["semana"]
+            y_vals = serie_plot["horas"]
+            hover_labels = "Sem. " + serie_plot["semana"].dt.strftime("%d/%m/%Y")
+
+        fig_evol = go.Figure(
+            go.Scatter(
+                x=x_vals,
+                y=y_vals,
+                mode="lines+markers",
+                line=dict(color="#38bdf8", width=3, shape="spline"),
+                marker=dict(size=6, color="#38bdf8"),
+                fill="tozeroy",
+                fillcolor="rgba(56, 189, 248, 0.16)",
+                customdata=hover_labels,
+                hovertemplate="<b>%{customdata}</b><br>%{y:.2f} h estudadas<extra></extra>",
+            )
+        )
+        _layout_grafico(fig_evol, altura=300, titulo_y="Horas")
+        fig_evol.update_xaxes(tickformat="%d/%m")
+        st.plotly_chart(fig_evol, width="stretch")
+
+    st.divider()
+
+    # --- GRÁFICO 2: % DE ACERTOS POR MATÉRIA ---
+    st.markdown("#### Percentual de acertos por matéria")
+    if df_q.empty or total_questoes_periodo == 0:
+        st.info(
+            "Quando você registrar baterias de questões na aba `evolucao_questoes` "
+            "(vinculadas a `caderno_questoes`), o percentual de acertos por matéria aparecerá aqui."
+        )
+    else:
+        df_acc = (
+            df_q.groupby("disciplina_limpa", as_index=False)
+            .agg(acertos=("acertos_num", "sum"), total=("total_num", "sum"))
+        )
+        df_acc = df_acc[df_acc["total"] > 0].copy()
+        df_acc["pct"] = df_acc["acertos"] / df_acc["total"] * 100.0
+        df_acc = df_acc.sort_values("pct", ascending=True)
+
+        cores = [
+            "#10b981" if v >= 80 else "#f59e0b" if v >= 60 else "#f43f5e"
+            for v in df_acc["pct"]
         ]
+        fig_acc = go.Figure(
+            go.Bar(
+                x=df_acc["pct"],
+                y=df_acc["disciplina_limpa"],
+                orientation="h",
+                marker=dict(color=cores),
+                text=[
+                    f"{p:.1f}% ({int(a)}/{int(t)})"
+                    for p, a, t in zip(df_acc["pct"], df_acc["acertos"], df_acc["total"])
+                ],
+                textposition="outside",
+                cliponaxis=False,
+                hovertemplate="<b>%{y}</b><br>%{x:.1f}% de acerto<extra></extra>",
+            )
+        )
+        fig_acc.add_vline(x=80, line_dash="dash", line_color="rgba(16, 185, 129, 0.65)")
+        _layout_grafico(fig_acc, altura=max(260, 42 * len(df_acc) + 60))
+        fig_acc.update_xaxes(range=[0, 122], ticksuffix="%")
+        st.plotly_chart(fig_acc, width="stretch")
+
+    st.divider()
+
+    # --- GRÁFICO 3: MAIS ESTUDADAS × MENOS ESTUDADAS ---
+    col_t1, col_t2 = st.columns([3, 1.3])
+    col_t1.markdown("#### Mais estudadas × Menos estudadas")
+    agrup = col_t2.selectbox(
+        "Agrupar por",
+        ["Disciplina", "Tipo de tarefa"],
+        label_visibility="collapsed",
+        key="sel_agrup_rank",
     )
-    fig.update_layout(
-        paper_bgcolor="rgba(0,0,0,0)",
-        font=dict(color="#e2e8f0"),
-        height=520,
-        margin=dict(l=0, r=0, t=20, b=0),
-        scene=dict(
-            xaxis=dict(title="% Teoria", backgroundcolor="rgba(15,23,42,0.5)", gridcolor="#334155"),
-            yaxis=dict(title="Horas", backgroundcolor="rgba(15,23,42,0.5)", gridcolor="#334155"),
-            zaxis=dict(title="Aulas restantes", backgroundcolor="rgba(15,23,42,0.5)", gridcolor="#334155"),
-        ),
-    )
-    st.plotly_chart(fig, width="stretch")
+
+    if agrup == "Disciplina":
+        base_nomes = (
+            pd.DataFrame({"nome": lista_disciplinas})
+            if lista_disciplinas
+            else pd.DataFrame(columns=["nome"])
+        )
+        if not df_t.empty:
+            agg_t = (
+                df_t.groupby("disciplina_limpa", as_index=False)
+                .agg(minutos=("tempo_min_num", "sum"), sessoes=("tempo_min_num", "count"))
+                .rename(columns={"disciplina_limpa": "nome"})
+            )
+            df_rank = base_nomes.merge(agg_t, on="nome", how="outer").fillna(
+                {"minutos": 0.0, "sessoes": 0}
+            )
+        else:
+            df_rank = base_nomes.assign(minutos=0.0, sessoes=0)
+    else:
+        if not df_t.empty:
+            df_rank = (
+                df_t.groupby("tipo_limpo", as_index=False)
+                .agg(minutos=("tempo_min_num", "sum"), sessoes=("tempo_min_num", "count"))
+                .rename(columns={"tipo_limpo": "nome"})
+            )
+        else:
+            df_rank = pd.DataFrame(columns=["nome", "minutos", "sessoes"])
+
+    if df_rank.empty:
+        st.info("Ainda não há dados para comparar.")
+    else:
+        df_rank["horas"] = df_rank["minutos"] / 60.0
+        col_mais, col_menos = st.columns(2)
+
+        with col_mais:
+            st.markdown("##### 🟢 Mais estudadas")
+            top_mais = df_rank[df_rank["minutos"] > 0].sort_values("minutos", ascending=False).head(8)
+            if top_mais.empty:
+                st.info("Nenhum tempo registrado neste período.")
+            else:
+                plot_mais = top_mais.sort_values("minutos", ascending=True)
+                fig_mais = go.Figure(
+                    go.Bar(
+                        x=plot_mais["horas"],
+                        y=plot_mais["nome"],
+                        orientation="h",
+                        marker=dict(color="#10b981"),
+                        text=[
+                            f"{fmt_horas(m)} ({int(s)}×)"
+                            for m, s in zip(plot_mais["minutos"], plot_mais["sessoes"])
+                        ],
+                        textposition="outside",
+                        cliponaxis=False,
+                        hovertemplate="<b>%{y}</b><br>%{text}<extra></extra>",
+                    )
+                )
+                _layout_grafico(fig_mais, altura=max(250, 40 * len(plot_mais) + 50))
+                fig_mais.update_xaxes(
+                    range=[0, max(float(plot_mais["horas"].max()) * 1.48, 0.55)],
+                    ticksuffix="h",
+                )
+                st.plotly_chart(fig_mais, width="stretch")
+
+        with col_menos:
+            st.markdown("##### 🟠 Menos estudadas (inclui zeradas)")
+            top_menos = df_rank.sort_values(["minutos", "nome"], ascending=[True, True]).head(8)
+            plot_menos = top_menos.sort_values(["minutos", "nome"], ascending=[False, False])
+            cores_menos = ["#f43f5e" if m == 0 else "#f59e0b" for m in plot_menos["minutos"]]
+            textos_menos = [
+                "0 min (não estudada)" if m == 0 else f"{fmt_horas(m)} ({int(s)}×)"
+                for m, s in zip(plot_menos["minutos"], plot_menos["sessoes"])
+            ]
+            fig_menos = go.Figure(
+                go.Bar(
+                    x=plot_menos["horas"].apply(lambda h: h if h > 0 else 0.025),
+                    y=plot_menos["nome"],
+                    orientation="h",
+                    marker=dict(color=cores_menos),
+                    text=textos_menos,
+                    textposition="outside",
+                    cliponaxis=False,
+                    hovertemplate="<b>%{y}</b><br>%{text}<extra></extra>",
+                )
+            )
+            _layout_grafico(fig_menos, altura=max(250, 40 * len(plot_menos) + 50))
+            fig_menos.update_xaxes(
+                range=[0, max(float(plot_menos["horas"].max()) * 1.6, 0.8)],
+                ticksuffix="h",
+            )
+            st.plotly_chart(fig_menos, width="stretch")
 
 
 def aba_mentor_ia(user: dict):
@@ -741,11 +1309,11 @@ def aba_mentor_ia(user: dict):
 
     df_conv = ler_aba("conversas_ia")
     minhas_msgs = pd.DataFrame()
-    if not df_conv.empty:
+    if not df_conv.empty and "id_usuario" in df_conv.columns:
         df_conv["_u"] = df_conv["id_usuario"].apply(limpar_cpf)
         minhas_msgs = df_conv[df_conv["_u"] == user["id_usuario"]].tail(16)
         for _, m in minhas_msgs.iterrows():
-            papel = "user" if str(m.get("role", "")).strip() == "user" else "assistant"
+            papel = "user" if str(m.get("role", "")).strip().lower() == "user" else "assistant"
             with st.chat_message(papel):
                 st.write(m.get("mensagem", ""))
 
@@ -755,14 +1323,14 @@ def aba_mentor_ia(user: dict):
             placeholder="Ex.: Por enquanto quero pausar uma disciplina e focar 50 min nas matérias mais cobradas.",
             height=90,
         )
-        enviar = st.form_submit_button("Enviar", type="primary")
+        enviar = st.form_submit_button("Enviar", type="primary", width="stretch")
 
     if enviar and msg_user.strip():
         try:
             df_disc = ler_disciplinas_norm()
             minhas_d = (
                 df_disc[df_disc["id_concurso"] == user["id_concurso"]]
-                if not df_disc.empty
+                if not df_disc.empty and "id_concurso" in df_disc.columns
                 else pd.DataFrame()
             )
             lista_disc = sorted(minhas_d["disciplina"].unique().tolist()) if not minhas_d.empty else []
@@ -812,39 +1380,53 @@ def aba_mentor_ia(user: dict):
 def aba_admin():
     st.subheader("Painel do Administrador")
 
-    c1, c2 = st.columns(2)
+    c1, c2, c3 = st.columns(3)
     with c1:
-        if st.button("🔌 Testar conexão Google Sheets", width="stretch"):
+        if st.button("🔌 Testar Google Sheets", width="stretch"):
             try:
                 abas = list(mapa_abas().values())
-                st.success(f"Conectado! {len(abas)} abas encontradas: {', '.join(abas)}")
+                st.success(f"Conectado! {len(abas)} abas: {', '.join(abas)}")
             except Exception as exc:
                 st.error(f"Falha no Sheets: {exc}")
     with c2:
-        if st.button("✨ Testar conexão Gemini", width="stretch"):
+        if st.button("✨ Testar Gemini", width="stretch"):
             try:
                 out = chamar_gemini("Responda apenas: Conexão Gemini OK.")
                 st.success(out)
             except Exception as exc:
                 st.error(f"Falha no Gemini: {exc}")
+    with c3:
+        if st.button("📋 Listar modelos Gemini", width="stretch"):
+            try:
+                if "GEMINI_API_KEY" not in st.secrets:
+                    st.error("Configure GEMINI_API_KEY em Secrets.")
+                else:
+                    client = genai.Client(api_key=str(st.secrets["GEMINI_API_KEY"]).strip())
+                    modelos = sorted(
+                        m.name.replace("models/", "") for m in client.models.list() if m.name
+                    )
+                    st.code("\n".join(modelos))
+            except Exception as exc:
+                st.error(f"Erro ao listar modelos: {exc}")
 
     st.divider()
     st.markdown("#### Editais / Contagem Regressiva (`concursos`)")
     df_c = ler_aba("concursos")
-    if not df_c.empty:
+    if not df_c.empty and "id_concurso" in df_c.columns:
+        df_c["_cid"] = df_c["id_concurso"].apply(limpar_id)
         escolha_c = st.selectbox(
             "Selecione o concurso:",
-            df_c["id_concurso"].tolist(),
-            format_func=lambda cid: f"{cid} — {df_c.loc[df_c['id_concurso'] == cid, 'nome_completo'].iloc[0]}",
+            df_c["_cid"].tolist(),
+            format_func=lambda cid: f"{cid} — {df_c.loc[df_c['_cid'] == cid, 'nome_completo'].iloc[0]}",
         )
-        row_c = df_c[df_c["id_concurso"] == escolha_c].iloc[0]
+        row_c = df_c[df_c["_cid"] == escolha_c].iloc[0]
         dt_atual = parse_data(row_c.get("data_prova", ""))
         with st.form("form_admin_concurso"):
             banca = st.text_input("Banca", value=str(row_c.get("banca", "")))
             tem_data = st.checkbox("Definir data da prova", value=dt_atual is not None)
             data_prova = st.date_input("Data da prova", value=dt_atual or date.today())
             pos_edital = st.checkbox("Pós-edital", value=para_bool(row_c.get("pos_edital", False)))
-            salvar_c = st.form_submit_button("Salvar concurso", type="primary")
+            salvar_c = st.form_submit_button("Salvar concurso", type="primary", width="stretch")
         if salvar_c:
             try:
                 upsert_por_chave(
@@ -878,7 +1460,7 @@ def aba_admin():
         uid = opcoes_u[lbl_u]
 
         cfg_atual = {}
-        if not df_cfg.empty:
+        if not df_cfg.empty and "id_usuario" in df_cfg.columns:
             df_cfg["_u"] = df_cfg["id_usuario"].apply(limpar_cpf)
             m = df_cfg[df_cfg["_u"] == uid]
             if not m.empty:
@@ -886,17 +1468,43 @@ def aba_admin():
 
         with st.form("form_admin_cfg"):
             k1, k2, k3 = st.columns(3)
-            qtd_metas = k1.number_input("Metas/semana", 1, 50, para_int(cfg_atual.get("qtd_metas_semana", 10), 10))
-            faz_disc = k2.checkbox("Faz discursiva?", value=para_bool(cfg_atual.get("faz_discursiva", False)))
-            qtd_disc = k3.number_input("Discursivas/semana", 0, 10, para_int(cfg_atual.get("qtd_discursivas_semana", 1), 1))
+            qtd_metas = k1.number_input(
+                "Metas/semana",
+                1,
+                50,
+                clamp_int(para_int(cfg_atual.get("qtd_metas_semana", 10), 10), 1, 50),
+            )
+            faz_disc = k2.checkbox(
+                "Faz discursiva?",
+                value=para_bool(cfg_atual.get("faz_discursiva", False)),
+            )
+            qtd_disc = k3.number_input(
+                "Discursivas/semana",
+                0,
+                10,
+                clamp_int(para_int(cfg_atual.get("qtd_discursivas_semana", 1), 1), 0, 10),
+            )
 
             k4, k5, k6 = st.columns(3)
-            faz_sim = k4.checkbox("Faz simulado?", value=para_bool(cfg_atual.get("faz_simulado", False)))
-            freq_sim = k5.number_input("Simulado a cada (semanas)", 1, 8, max(1, para_int(cfg_atual.get("freq_simulado_semanas", 2), 2)))
-            prazo_rev = k6.number_input("Prazo revisão erros (dias)", 1, 14, min(14, max(1, para_int(cfg_atual.get("prazo_revisao_erros_dias", 14), 14))))
+            faz_sim = k4.checkbox(
+                "Faz simulado?",
+                value=para_bool(cfg_atual.get("faz_simulado", False)),
+            )
+            freq_sim = k5.number_input(
+                "Simulado a cada (semanas)",
+                1,
+                8,
+                clamp_int(para_int(cfg_atual.get("freq_simulado_semanas", 2), 2), 1, 8),
+            )
+            prazo_rev = k6.number_input(
+                "Prazo revisão erros (dias)",
+                1,
+                14,
+                clamp_int(para_int(cfg_atual.get("prazo_revisao_erros_dias", 14), 14), 1, 14),
+            )
 
             foco_obs = st.text_input("Observação da semana", value=str(cfg_atual.get("foco_semana_obs", "")))
-            salvar_cfg = st.form_submit_button("Salvar configuração", type="primary")
+            salvar_cfg = st.form_submit_button("Salvar configuração", type="primary", width="stretch")
 
         if salvar_cfg:
             try:
@@ -946,8 +1554,8 @@ def main():
     banca_txt = ""
     dias_restantes_txt = "Pré-edital"
 
-    if not df_c.empty:
-        m = df_c[df_c["id_concurso"].astype(str).str.strip() == user["id_concurso"]]
+    if not df_c.empty and "id_concurso" in df_c.columns:
+        m = df_c[df_c["id_concurso"].apply(limpar_id) == user["id_concurso"]]
         if not m.empty:
             rc = m.iloc[0]
             nome_concurso = str(rc.get("nome_completo", nome_concurso)).strip()
@@ -969,7 +1577,7 @@ def main():
             st.session_state.pop("user", None)
             st.rerun()
 
-    titulos_tabs = ["🎯 Metas", "📚 Teoria & Lei Seca", "📊 Desempenho 3D", "🤖 Mentor IA"]
+    titulos_tabs = ["🎯 Metas", "📚 Teoria & Lei Seca", "📊 Desempenho", "🤖 Mentor IA"]
     if user["is_admin"]:
         titulos_tabs.append("⚙️ Admin")
 
