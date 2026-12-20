@@ -15,6 +15,29 @@ from google.oauth2.service_account import Credentials
 # ==============================================================================
 # 1. CONFIGURAÇÃO DA PÁGINA E VISUAL (MODERNO, LIMPO E ALTO CONTRASTE)
 # ==============================================================================
+
+def fundo_login(caminho="familia.jpeg"):
+    if os.path.exists(caminho):
+        with open(caminho, "rb") as f:
+            img = base64.b64encode(f.read()).decode()
+        st.markdown(
+            f"""
+            <style>
+            .stApp {{
+                background-image: linear-gradient(rgba(0,0,0,0.45), rgba(0,0,0,0.45)),
+                                  url("data:image/jpeg;base64,{img}");
+                background-size: cover;
+                background-position: center;
+                background-repeat: no-repeat;
+            }}
+            header[data-testid="stHeader"] {{
+                background: transparent;
+            }}
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
+
 st.set_page_config(
     page_title="QG de Estudos",
     page_icon="🎯",
@@ -533,11 +556,11 @@ def tela_login():
             '<div class="kpi-card" style="text-align:center; margin-top:44px;">'
             '<div class="kpi-label">Planejamento Inteligente</div>'
             '<div style="font-size:2.1rem; font-weight:800; color:#f8fafc;">🎯 QG de Estudos</div>'
-            '<div class="kpi-sub">Bruno · Milena · Silvania</div>'
             "</div>",
             unsafe_allow_html=True,
         )
         with st.form("form_login"):
+            fundo_login("familia.jpeg")
             cpf_in = st.text_input("CPF", placeholder="Somente números")
             senha_in = st.text_input("Senha", type="password")
             entrar = st.form_submit_button("Entrar", width="stretch", type="primary")
