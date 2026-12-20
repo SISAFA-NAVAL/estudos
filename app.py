@@ -1,4 +1,6 @@
+import base64
 import html
+import os
 import re
 import textwrap
 import uuid
@@ -10,7 +12,6 @@ import plotly.graph_objects as go
 import streamlit as st
 from google import genai
 from google.oauth2.service_account import Credentials
-
 
 # ==============================================================================
 # 1. CONFIGURAÇÃO DA PÁGINA E VISUAL (MODERNO, LIMPO E ALTO CONTRASTE)
@@ -30,14 +31,17 @@ def fundo_login(caminho="familia.jpeg"):
                 background-position: center;
                 background-repeat: no-repeat;
             }}
+            [data-testid="stAppViewContainer"] {{
+                background: transparent !important;
+            }}
             header[data-testid="stHeader"] {{
-                background: transparent;
+                background: transparent !important;
             }}
             </style>
             """,
             unsafe_allow_html=True,
         )
-
+        
 st.set_page_config(
     page_title="QG de Estudos",
     page_icon="🎯",
