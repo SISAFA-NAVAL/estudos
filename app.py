@@ -5,7 +5,8 @@ import re
 import textwrap
 import uuid
 from datetime import date, datetime, timedelta
-
+import random
+import time
 import gspread
 import pandas as pd
 import plotly.graph_objects as go
@@ -54,6 +55,43 @@ def aplicar_css():
     st.markdown(
         textwrap.dedent(
             """
+            .flashcard-box {
+                background: rgba(30, 41, 59, 0.78);
+                border: 1px solid rgba(148, 163, 184, 0.24);
+                border-left: 4px solid #38bdf8;
+                border-radius: 14px;
+                padding: 20px 22px;
+                margin: 10px 0 12px 0;
+            }
+            .flashcard-box.erro {
+                border-left-color: #f43f5e;
+            }
+            .flashcard-answer {
+                background: rgba(16, 185, 129, 0.10);
+                border: 1px solid rgba(16, 185, 129, 0.35);
+                border-left: 4px solid #10b981;
+                border-radius: 14px;
+                padding: 18px 22px;
+                margin: 8px 0 14px 0;
+                color: #f1f5f9;
+            }
+            .badge-err {
+                background: rgba(244, 63, 94, 0.16);
+                color: #fda4af;
+                border: 1px solid rgba(244, 63, 94, 0.40);
+            }
+            .flashcard-text {
+                color: #f8fafc;
+                font-size: 1.04rem;
+                line-height: 1.55;
+                white-space: pre-wrap;
+                margin-top: 8px;
+            }
+            .flashcard-sub {
+                color: #94a3b8;
+                font-size: 0.80rem;
+                margin-top: 4px;
+            }
             <style>
             [data-testid="stAppViewContainer"] {
                 background: linear-gradient(180deg, #0f172a 0%, #0b1120 100%);
@@ -440,6 +478,80 @@ def upsert_por_chave(
     ws.append_rows([nova_linha], value_input_option="RAW")
     invalidar_aba(nome_aba)
 
+def excluir_por_chave(
+    nome_aba: str,
+    col_chave: str,
+    valor_chave: str,
+    is_cpf: bool = False,
+) -> bool:
+    sh = abrir_planilha()
+    ws = obter_worksheet(sh, nome_aba)
+    valores = ws.get_all_values()
+    if not valores:
+        return False
+    cabecalhos = [str(c).strip() for c in valores[0]]
+    if col_chave not in cabecalhos:
+        raise ValueError(f"Coluna '{col_chave}' não encontrada em '{nome_aba}'.")
+
+    idx_chave = cabecalhos.index(col_chave)
+    alvo = limpar_cpf(valor_chave) if is_cpf else limpar_id(valor_chave)
+
+    for num_linha, row in enumerate(valores[1:], start=2):
+        atual = row[idx_chave] if idx_chave < len(row) else ""
+        atual_norm = limpar_cpf(atual) if is_cpf else limpar_id(atual)
+        if atual_norm == alvo:
+            ws.delete_rows(num_linha)
+            invalidar_aba(nome_aba)
+            return True
+    return False
+
+
+ORIGENS_CARD = {
+    "erro_questao": "❌ Erro em Questão",
+    "erro_simulado": "❌ Erro em Simulado",
+    "erro_discursiva": "❌ Erro em Discursiva",
+    "erro_lei_seca": "❌ Erro em Lei Seca",
+    "manual_teoria": "📘 Teoria / Aula",
+    "manual_lei_seca": "⚖️ Lei Seca",
+    "manual_livre": "✏️ Livre",
+}
+ORIGENS_ERRO = [k for k in ORIGENS_CARD if k.startswith("erro_")]
+ORIGENS_MANUAL = [k for k in ORIGENS_CARD if not k.startswith("erro_")]
+
+
+def eh_card_erro(origem: str) -> bool:
+    return str(origem or "").strip().lower().startswith("erro_")
+
+
+def rotulo_origem(origem: str) -> str:
+    chave = str(origem or "").strip().lower()
+    return ORIGENS_CARD.get(chave, chave or "—")
+
+
+def calcular_proxima_revisao(
+    nivel_atual: int,
+    repeticoes_atuais: int,
+    avaliacao: str,
+) -> tuple[int, int, str]:
+    """Repetição espaçada simplificada: retorna (novo_nivel, novas_reps, data_iso)."""
+    hoje = date.today()
+    nivel = clamp_int(nivel_atual, 0, 5)
+    reps = max(0, int(repeticoes_atuais)) + 1
+
+    if avaliacao == "errei":
+        novo_nivel = 0
+        dias = 1
+    elif avaliacao == "dificil":
+        novo_nivel = max(1, nivel - 1) if nivel >= 2 else 1
+        dias = {1: 2, 2: 3, 3: 5, 4: 7}.get(novo_nivel, 3)
+    elif avaliacao == "bom":
+        novo_nivel = min(5, nivel + 1)
+        dias = {1: 3, 2: 6, 3: 10, 4: 18, 5: 30}.get(novo_nivel, 3)
+    else:  # "facil"
+        novo_nivel = min(5, nivel + 2)
+        dias = {2: 7, 3: 14, 4: 25, 5: 45}.get(novo_nivel, 14)
+
+    return novo_nivel, reps, (hoje + timedelta(days=dias)).isoformat()
 
 def salvar_progresso_lote(id_usuario: str, tipo_item: str, alteracoes: list[dict]):
     """Atualiza e insere progresso de teoria/lei seca em lote (poucas requisições)."""
@@ -537,18 +649,80 @@ def ler_disciplinas_norm() -> pd.DataFrame:
 # ==============================================================================
 # 3. CONEXÃO COM A IA (GOOGLE-GENAI)
 # ==============================================================================
-def chamar_gemini(prompt: str) -> str:
+def _modelos_gemini_configurados() -> list[str]:
+    modelos = [str(st.secrets["GEMINI_MODEL"]).strip()]
+    raw_fb = st.secrets.get("GEMINI_FALLBACK_MODELS", "")
+    extras = (
+        [m.strip() for m in raw_fb.split(",") if m.strip()]
+        if isinstance(raw_fb, str)
+        else [str(m).strip() for m in raw_fb if str(m).strip()]
+    )
+    for m in extras:
+        if m not in modelos:
+            modelos.append(m)
+    return modelos
+
+
+def chamar_gemini(prompt: str, tentativas_por_modelo: int = 3) -> str:
     if "GEMINI_API_KEY" not in st.secrets or "GEMINI_MODEL" not in st.secrets:
         raise RuntimeError(
             "Configure GEMINI_API_KEY e GEMINI_MODEL em Settings → Secrets no Streamlit Cloud."
         )
-    client = genai.Client(api_key=str(st.secrets["GEMINI_API_KEY"]).strip())
-    resp = client.models.generate_content(
-        model=str(st.secrets["GEMINI_MODEL"]).strip(),
-        contents=prompt,
-    )
-    return (resp.text or "").strip()
 
+    client = genai.Client(api_key=str(st.secrets["GEMINI_API_KEY"]).strip())
+    modelos = _modelos_gemini_configurados()
+    ultimo_erro = None
+    viu_indisponivel = False
+
+    for modelo in modelos:
+        for tentativa in range(tentativas_por_modelo):
+            try:
+                resp = client.models.generate_content(model=modelo, contents=prompt)
+                return (resp.text or "").strip()
+            except Exception as exc:
+                ultimo_erro = exc
+                msg = str(exc).upper()
+                codigo = getattr(exc, "code", None)
+
+                # Erros definitivos de autenticação/permissão/payload: para imediatamente
+                if codigo in (400, 401, 403) or any(
+                    k in msg for k in ("API_KEY_INVALID", "PERMISSION_DENIED", "UNAUTHENTICATED")
+                ):
+                    raise RuntimeError(f"Erro de configuração/permissão na API do Gemini: {exc}") from exc
+
+                # Modelo inexistente: pula direto para o próximo fallback
+                if codigo == 404 or "NOT_FOUND" in msg:
+                    break
+
+                # Erro transitório (503/500/504/429/alta demanda): faz retry com backoff
+                eh_transitorio = codigo in (429, 500, 502, 503, 504) or any(
+                    k in msg
+                    for k in (
+                        "UNAVAILABLE",
+                        "HIGH DEMAND",
+                        "OVERLOADED",
+                        "DEADLINE_EXCEEDED",
+                        "INTERNAL",
+                        "RESOURCE_EXHAUSTED",
+                    )
+                )
+                if eh_transitorio:
+                    viu_indisponivel = True
+                    if tentativa < tentativas_por_modelo - 1:
+                        espera = (1.5 * (2 ** tentativa)) + random.uniform(0.0, 0.5)
+                        time.sleep(espera)
+                        continue
+                    break
+
+                # Outro erro inesperado: encerra
+                raise
+
+    if viu_indisponivel:
+        raise RuntimeError(
+            "O serviço do Gemini está temporariamente sobrecarregado (erro 503/indisponível). "
+            "Aguarde alguns segundos e tente novamente."
+        ) from ultimo_erro
+    raise RuntimeError(f"Falha ao consultar o Gemini: {ultimo_erro}") from ultimo_erro
 
 # ==============================================================================
 # 4. TELA DE LOGIN
@@ -981,7 +1155,515 @@ def aba_teoria_lei(user: dict):
                     chave_form=f"form_lei_{mat_lei_sel}",
                 )
 
+def _seletor_disc_assunto(
+    minhas_disc: pd.DataFrame,
+    lista_mat: list[str],
+    prefixo_key: str,
+) -> tuple[str, str]:
+    """Seletores fora do form para atualizar os assuntos assim que a disciplina mudar."""
+    c1, c2 = st.columns([1.2, 2])
+    disc_sel = c1.selectbox("Disciplina", lista_mat, key=f"{prefixo_key}_disc")
+    opcoes_assunto: list[tuple[str, str]] = [("", "— Geral / sem aula específica —")]
+    if (
+        not minhas_disc.empty
+        and {"disciplina", "id_assunto", "assunto_titulo"}.issubset(minhas_disc.columns)
+    ):
+        df_sub = minhas_disc[minhas_disc["disciplina"] == disc_sel]
+        for _, r in df_sub.iterrows():
+            aid = limpar_id(r.get("id_assunto", ""))
+            tit = str(r.get("assunto_titulo", "")).strip()
+            if aid and tit:
+                opcoes_assunto.append((aid, tit))
 
+    mapa_lbl = {aid: tit for aid, tit in opcoes_assunto}
+    id_assunto_sel = c2.selectbox(
+        "Assunto / Aula (opcional)",
+        options=[aid for aid, _ in opcoes_assunto],
+        format_func=lambda aid: mapa_lbl.get(aid, aid),
+        key=f"{prefixo_key}_assunto",
+    )
+    return disc_sel, id_assunto_sel
+
+
+def aba_revisao_ativa(user: dict):
+    st.subheader("Revisão Ativa & Caderno de Erros")
+    st.caption(
+        "Crie flashcards, registre seus erros para não repeti-los e revise no ritmo certo "
+        "(tudo salvo na aba `flashcards`)."
+    )
+
+    hoje = date.today()
+    df_disc = ler_disciplinas_norm()
+    minhas_disc = (
+        df_disc[df_disc["id_concurso"] == user["id_concurso"]].copy()
+        if not df_disc.empty and "id_concurso" in df_disc.columns
+        else pd.DataFrame()
+    )
+    lista_mat = (
+        sorted(minhas_disc["disciplina"].replace("", pd.NA).dropna().unique().tolist())
+        if not minhas_disc.empty and "disciplina" in minhas_disc.columns
+        else []
+    )
+    opcoes_mat = lista_mat if lista_mat else ["Geral"]
+    mapa_assunto = (
+        dict(zip(minhas_disc["id_assunto"], minhas_disc["assunto_titulo"]))
+        if not minhas_disc.empty and {"id_assunto", "assunto_titulo"}.issubset(minhas_disc.columns)
+        else {}
+    )
+
+    df_fc = ler_aba("flashcards")
+    df_meu = pd.DataFrame()
+    if not df_fc.empty and "id_usuario" in df_fc.columns:
+        df_meu = df_fc[df_fc["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
+
+    if not df_meu.empty:
+        df_meu["_id"] = col_series(df_meu, "id_card").apply(limpar_id)
+        df_meu["_disc"] = col_series(df_meu, "disciplina").replace("", "Geral")
+        df_meu["_assunto_id"] = col_series(df_meu, "id_assunto").apply(limpar_id)
+        df_meu["_origem"] = col_series(df_meu, "origem").str.lower()
+        df_meu["_eh_erro"] = df_meu["_origem"].apply(eh_card_erro)
+        df_meu["_frente"] = col_series(df_meu, "frente")
+        df_meu["_verso"] = col_series(df_meu, "verso")
+        df_meu["_nivel"] = col_series(df_meu, "nivel_dominio").apply(lambda v: clamp_int(para_int(v, 0), 0, 5))
+        df_meu["_reps"] = col_series(df_meu, "repeticoes").apply(lambda v: max(0, para_int(v, 0)))
+        df_meu["_prox_dt"] = col_series(df_meu, "data_proxima_revisao").apply(parse_data)
+        df_meu["_criado"] = col_series(df_meu, "criado_em")
+        df_meu["_vencido"] = df_meu["_prox_dt"].apply(lambda d: d is None or d <= hoje)
+
+        total_cards = len(df_meu)
+        pendentes_hoje = int(df_meu["_vencido"].sum())
+        total_erros = int(df_meu["_eh_erro"].sum())
+        dominados = int((df_meu["_nivel"] >= 4).sum())
+    else:
+        total_cards = pendentes_hoje = total_erros = dominados = 0
+
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        render_card("Para revisar hoje", str(pendentes_hoje), "Vencidos ou sem data")
+    with k2:
+        render_card("Total de cards", str(total_cards), "No seu acervo")
+    with k3:
+        render_card("Erros registrados", str(total_erros), "Caderno de erros ativo")
+    with k4:
+        render_card("Dominados (nível 4–5)", str(dominados), "Intervalos longos")
+
+    sub_rev, sub_erro, sub_novo, sub_acervo = st.tabs(
+        ["🔁 Revisar Agora", "❌ Registrar Erro", "➕ Novo Flashcard", "📚 Caderno de Erros & Acervo"]
+    )
+
+    # ------------------------------------------------------------------
+    # SUB-ABA 1: FILA DE REVISÃO ATIVA (REPETIÇÃO ESPAÇADA)
+    # ------------------------------------------------------------------
+    with sub_rev:
+        if df_meu.empty:
+            st.info(
+                "Você ainda não tem flashcards nem erros cadastrados. "
+                "Use **❌ Registrar Erro** ou **➕ Novo Flashcard** ao lado para começar!"
+            )
+        else:
+            pulados = st.session_state.setdefault("rev_pulados", [])
+            fc1, fc2, fc3 = st.columns([1.6, 1.6, 1.3])
+            escopo = fc1.selectbox(
+                "O que revisar",
+                ["Tudo", "Somente Erros", "Somente Flashcards"],
+                key="rev_escopo",
+            )
+            discs_exist = ["Todas"] + sorted(df_meu["_disc"].unique().tolist())
+            disc_f = fc2.selectbox("Disciplina", discs_exist, key="rev_disc")
+            treino_livre = fc3.checkbox(
+                "Incluir não vencidos",
+                value=False,
+                key="rev_livre",
+                help="Permite treinar mesmo quando todos os cards de hoje já foram revisados.",
+            )
+
+            fila = df_meu.copy()
+            if escopo == "Somente Erros":
+                fila = fila[fila["_eh_erro"]]
+            elif escopo == "Somente Flashcards":
+                fila = fila[~fila["_eh_erro"]]
+            if disc_f != "Todas":
+                fila = fila[fila["_disc"] == disc_f]
+            if not treino_livre:
+                fila = fila[fila["_vencido"]]
+
+            if fila.empty:
+                st.success("🎉 Tudo revisado por aqui com os filtros atuais!")
+                if not treino_livre and total_cards > 0:
+                    st.caption("Marque **Incluir não vencidos** acima se quiser fazer um treino livre.")
+            else:
+                fila_restante = fila[~fila["_id"].isin(pulados)].copy()
+                if fila_restante.empty:
+                    st.info("Você pulou todos os cards desta fila.")
+                    if st.button("↩️ Voltar aos cards pulados", key="rev_reset_pulados"):
+                        st.session_state["rev_pulados"] = []
+                        st.rerun()
+                else:
+                    fila_restante["_prox_sort"] = fila_restante["_prox_dt"].apply(lambda d: d or date.min)
+                    fila_restante = fila_restante.sort_values(
+                        ["_prox_sort", "_nivel", "_criado"],
+                        ascending=[True, True, True],
+                    )
+                    card = fila_restante.iloc[0]
+                    cid = card["_id"]
+                    eh_erro = bool(card["_eh_erro"])
+                    nivel_atual = int(card["_nivel"])
+                    reps_atuais = int(card["_reps"])
+                    assunto_txt = mapa_assunto.get(card["_assunto_id"], "")
+                    prox_str = card["_prox_dt"].strftime("%d/%m/%Y") if card["_prox_dt"] else "hoje"
+
+                    st.caption(
+                        f"**{len(fila_restante)}** card(s) restante(s) na fila · "
+                        f"Nível **{nivel_atual}/5** · **{reps_atuais}** revisão(ões) · "
+                        f"Previsto: {prox_str}"
+                    )
+
+                    badge_cls = "badge-meta badge-err" if eh_erro else "badge-meta"
+                    box_cls = "flashcard-box erro" if eh_erro else "flashcard-box"
+                    sub_assunto = f'<div class="flashcard-sub">{esc(assunto_txt)}</div>' if assunto_txt else ""
+                    rot_frente = "PEGADINHA / O QUE EU ERREI" if eh_erro else "PERGUNTA (FRENTE)"
+                    st.markdown(
+                        f'<div class="{box_cls}">'
+                        f'<span class="{badge_cls}">{esc(rotulo_origem(card["_origem"]))} · {esc(card["_disc"])}</span>'
+                        f"{sub_assunto}"
+                        f'<div class="kpi-label" style="margin-top:12px;">{rot_frente}</div>'
+                        f'<div class="flashcard-text">{esc(card["_frente"])}</div>'
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+
+                    show_key = f"rev_show_{cid}"
+                    mostrando = st.session_state.get(show_key, False)
+
+                    if not mostrando:
+                        cb1, cb2 = st.columns([3, 1])
+                        if cb1.button("👁️ Mostrar resposta", type="primary", width="stretch", key=f"btn_rev_show_{cid}"):
+                            st.session_state[show_key] = True
+                            st.rerun()
+                        if cb2.button("⏭️ Pular", width="stretch", key=f"btn_rev_skip_{cid}"):
+                            pulados.append(cid)
+                            st.session_state["rev_pulados"] = pulados
+                            st.rerun()
+                    else:
+                        rot_verso = "REGRA CORRETA / COMO NÃO REPETIR" if eh_erro else "RESPOSTA (VERSO)"
+                        st.markdown(
+                            f'<div class="flashcard-answer">'
+                            f'<div class="kpi-label" style="color:#6ee7b7;">{rot_verso}</div>'
+                            f'<div class="flashcard-text">{esc(card["_verso"])}</div>'
+                            f"</div>",
+                            unsafe_allow_html=True,
+                        )
+
+                        # Calcula prévia dos dias de cada botão
+                        _, _, dt_e = calcular_proxima_revisao(nivel_atual, reps_atuais, "errei")
+                        _, _, dt_d = calcular_proxima_revisao(nivel_atual, reps_atuais, "dificil")
+                        _, _, dt_b = calcular_proxima_revisao(nivel_atual, reps_atuais, "bom")
+                        _, _, dt_f = calcular_proxima_revisao(nivel_atual, reps_atuais, "facil")
+                        d_e = (parse_data(dt_e) - hoje).days
+                        d_d = (parse_data(dt_d) - hoje).days
+                        d_b = (parse_data(dt_b) - hoje).days
+                        d_f = (parse_data(dt_f) - hoje).days
+
+                        opcoes_av = [
+                            ("errei", f"❌ Errei ({d_e}d)"),
+                            ("dificil", f"🟠 Difícil ({d_d}d)"),
+                            ("bom", f"🟢 Bom ({d_b}d)"),
+                            ("facil", f"🚀 Fácil ({d_f}d)"),
+                        ]
+                        cols_av = st.columns(4)
+                        escolha_av = None
+                        for col_b, (cod_av, lbl_av) in zip(cols_av, opcoes_av):
+                            if col_b.button(lbl_av, width="stretch", key=f"btn_av_{cod_av}_{cid}"):
+                                escolha_av = cod_av
+
+                        if escolha_av:
+                            try:
+                                novo_nv, novas_rp, nova_dt = calcular_proxima_revisao(
+                                    nivel_atual, reps_atuais, escolha_av
+                                )
+                                reg_upd = {
+                                    "id_card": cid,
+                                    "id_usuario": user["id_usuario"],
+                                    "id_concurso": limpar_id(card.get("id_concurso", user["id_concurso"])),
+                                    "disciplina": card["_disc"],
+                                    "id_assunto": card["_assunto_id"],
+                                    "origem": card["_origem"],
+                                    "frente": card["_frente"],
+                                    "verso": card["_verso"],
+                                    "nivel_dominio": novo_nv,
+                                    "repeticoes": novas_rp,
+                                    "data_proxima_revisao": nova_dt,
+                                    "criado_em": card["_criado"],
+                                }
+                                upsert_por_chave("flashcards", "id_card", cid, reg_upd)
+                                st.session_state.pop(show_key, None)
+                                st.toast(
+                                    f"Revisão salva! Próxima revisão em {parse_data(nova_dt).strftime('%d/%m/%Y')}."
+                                )
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(f"Erro ao salvar revisão: {exc}")
+
+    # ------------------------------------------------------------------
+    # SUB-ABA 2: REGISTRAR ERRO (CADERNO DE ERROS)
+    # ------------------------------------------------------------------
+    with sub_erro:
+        st.caption(
+            "Registre a armadilha onde você escorregou e a regra exata para não errar novamente. "
+            "Ele entra imediatamente na fila de **Revisar Agora**."
+        )
+        disc_err, assunto_err = _seletor_disc_assunto(minhas_disc, opcoes_mat, "err")
+        with st.form("form_reg_erro", clear_on_submit=True):
+            c_o, c_h = st.columns([2, 1.2])
+            origem_err = c_o.selectbox(
+                "Onde ocorreu o erro",
+                ORIGENS_ERRO,
+                format_func=rotulo_origem,
+                key="err_origem",
+            )
+            revisar_hoje_err = c_h.checkbox("Colocar para revisar hoje", value=True, key="err_hoje")
+            frente_err = st.text_area(
+                "O que você errou / Pegadinha da banca (Frente)",
+                placeholder="Ex.: Marquei que a inexigibilidade é rol taxativo na Lei 14.133/2021.",
+                height=95,
+                key="err_frente",
+            )
+            verso_err = st.text_area(
+                "Regra correta / Como não errar de novo (Verso)",
+                placeholder="Ex.: Na Lei 14.133, inexigibilidade (art. 74) tem rol EXEMPLIFICATIVO; dispensa (art. 75) tem rol TAXATIVO.",
+                height=110,
+                key="err_verso",
+            )
+            salvar_err = st.form_submit_button("💾 Registrar erro no caderno", type="primary", width="stretch")
+
+        if salvar_err:
+            if not frente_err.strip() or not verso_err.strip():
+                st.warning("Preencha tanto o que você errou (Frente) quanto a regra correta (Verso).")
+            else:
+                try:
+                    dt_prox = hoje.isoformat() if revisar_hoje_err else (hoje + timedelta(days=1)).isoformat()
+                    anexar_linhas(
+                        "flashcards",
+                        [
+                            {
+                                "id_card": novo_id("CRD"),
+                                "id_usuario": user["id_usuario"],
+                                "id_concurso": user["id_concurso"],
+                                "disciplina": disc_err,
+                                "id_assunto": assunto_err,
+                                "origem": origem_err,
+                                "frente": frente_err.strip(),
+                                "verso": verso_err.strip(),
+                                "nivel_dominio": 0,
+                                "repeticoes": 0,
+                                "data_proxima_revisao": dt_prox,
+                                "criado_em": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            }
+                        ],
+                    )
+                    st.success("Erro registrado e adicionado à sua revisão ativa!")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Erro ao registrar na planilha: {exc}")
+
+    # ------------------------------------------------------------------
+    # SUB-ABA 3: NOVO FLASHCARD MANUAL
+    # ------------------------------------------------------------------
+    with sub_novo:
+        st.caption("Crie flashcards de teoria, lei seca ou anotações livres.")
+        disc_fc, assunto_fc = _seletor_disc_assunto(minhas_disc, opcoes_mat, "fc")
+        with st.form("form_novo_fc", clear_on_submit=True):
+            c_o, c_h = st.columns([2, 1.2])
+            origem_fc = c_o.selectbox(
+                "Origem",
+                ORIGENS_MANUAL,
+                format_func=rotulo_origem,
+                key="fc_origem",
+            )
+            revisar_hoje_fc = c_h.checkbox("Disponível para revisar hoje", value=True, key="fc_hoje")
+            frente_fc = st.text_area(
+                "Frente (pergunta / gatilho de memória)",
+                placeholder="Ex.: Quais são os princípios expressos do art. 37, caput, da CF/88?",
+                height=95,
+                key="fc_frente",
+            )
+            verso_fc = st.text_area(
+                "Verso (resposta objetiva)",
+                placeholder="Ex.: LIMPE — Legalidade, Impessoalidade, Moralidade, Publicidade e Eficiência.",
+                height=110,
+                key="fc_verso",
+            )
+            salvar_fc = st.form_submit_button("💾 Salvar flashcard", type="primary", width="stretch")
+
+        if salvar_fc:
+            if not frente_fc.strip() or not verso_fc.strip():
+                st.warning("Preencha a frente e o verso do flashcard.")
+            else:
+                try:
+                    dt_prox = hoje.isoformat() if revisar_hoje_fc else (hoje + timedelta(days=1)).isoformat()
+                    anexar_linhas(
+                        "flashcards",
+                        [
+                            {
+                                "id_card": novo_id("CRD"),
+                                "id_usuario": user["id_usuario"],
+                                "id_concurso": user["id_concurso"],
+                                "disciplina": disc_fc,
+                                "id_assunto": assunto_fc,
+                                "origem": origem_fc,
+                                "frente": frente_fc.strip(),
+                                "verso": verso_fc.strip(),
+                                "nivel_dominio": 0,
+                                "repeticoes": 0,
+                                "data_proxima_revisao": dt_prox,
+                                "criado_em": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            }
+                        ],
+                    )
+                    st.success("Flashcard criado com sucesso!")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Erro ao salvar flashcard: {exc}")
+
+    # ------------------------------------------------------------------
+    # SUB-ABA 4: CADERNO DE ERROS & ACERVO (CONSULTA, BUSCA, EDIÇÃO)
+    # ------------------------------------------------------------------
+    with sub_acervo:
+        if df_meu.empty:
+            st.info("Seu acervo ainda está vazio.")
+            return
+
+        af1, af2, af3, af4 = st.columns([1.2, 1.4, 1.2, 1.6])
+        tipo_ac = af1.selectbox("Mostrar", ["Somente Erros", "Todos", "Somente Flashcards"], key="ac_tipo")
+        disc_ac = af2.selectbox(
+            "Disciplina",
+            ["Todas"] + sorted(df_meu["_disc"].unique().tolist()),
+            key="ac_disc",
+        )
+        status_ac = af3.selectbox(
+            "Status",
+            ["Todos", "Vencidos hoje", "A vencer", "Dominados (4–5)"],
+            key="ac_status",
+        )
+        busca_ac = af4.text_input("Buscar texto", placeholder="Palavra-chave...", key="ac_busca").strip().lower()
+
+        df_view = df_meu.copy()
+        if tipo_ac == "Somente Erros":
+            df_view = df_view[df_view["_eh_erro"]]
+        elif tipo_ac == "Somente Flashcards":
+            df_view = df_view[~df_view["_eh_erro"]]
+        if disc_ac != "Todas":
+            df_view = df_view[df_view["_disc"] == disc_ac]
+        if status_ac == "Vencidos hoje":
+            df_view = df_view[df_view["_vencido"]]
+        elif status_ac == "A vencer":
+            df_view = df_view[~df_view["_vencido"]]
+        elif status_ac == "Dominados (4–5)":
+            df_view = df_view[df_view["_nivel"] >= 4]
+        if busca_ac:
+            df_view["_assunto_nome"] = df_view["_assunto_id"].map(mapa_assunto).fillna("")
+            mascara_txt = (
+                df_view["_frente"].str.lower().str.contains(busca_ac, regex=False)
+                | df_view["_verso"].str.lower().str.contains(busca_ac, regex=False)
+                | df_view["_assunto_nome"].str.lower().str.contains(busca_ac, regex=False)
+            )
+            df_view = df_view[mascara_txt]
+
+        if df_view.empty:
+            st.info("Nenhum registro encontrado para os filtros aplicados.")
+            return
+
+        df_view = df_view.sort_values(["_vencido", "_nivel", "_criado"], ascending=[False, True, False])
+        df_tabela = pd.DataFrame(
+            {
+                "Origem": df_view["_origem"].apply(rotulo_origem),
+                "Disciplina": df_view["_disc"],
+                "Assunto": df_view["_assunto_id"].map(mapa_assunto).fillna(""),
+                "Frente / Erro": df_view["_frente"],
+                "Verso / Regra correta": df_view["_verso"],
+                "Nível": df_view["_nivel"].apply(lambda n: f"{n}/5"),
+                "Reps": df_view["_reps"],
+                "Próxima revisão": df_view["_prox_dt"].apply(lambda d: d.strftime("%d/%m/%Y") if d else "Hoje"),
+            }
+        )
+        st.caption(f"Exibindo **{len(df_tabela)}** registro(s).")
+        st.dataframe(df_tabela, width="stretch", hide_index=True)
+
+        with st.expander("✏️ Editar ou excluir um registro"):
+            opcoes_ids = df_view["_id"].tolist()
+            mapa_prev = {
+                r["_id"]: f"[{rotulo_origem(r['_origem'])}] {r['_disc']} — {r['_frente'][:65]}"
+                for _, r in df_view.iterrows()
+            }
+            cid_ed = st.selectbox(
+                "Selecione o registro",
+                options=opcoes_ids,
+                format_func=lambda x: mapa_prev.get(x, x),
+                key="ac_sel_edit",
+            )
+            row_ed = df_view[df_view["_id"] == cid_ed].iloc[0]
+            opcoes_orig = list(ORIGENS_CARD.keys())
+            if row_ed["_origem"] and row_ed["_origem"] not in opcoes_orig:
+                opcoes_orig.append(row_ed["_origem"])
+
+            with st.form(key=f"form_edit_card_{cid_ed}"):
+                ce1, ce2, ce3 = st.columns([1.4, 1.4, 1])
+                orig_ed = ce1.selectbox(
+                    "Origem",
+                    opcoes_orig,
+                    index=opcoes_orig.index(row_ed["_origem"]) if row_ed["_origem"] in opcoes_orig else 0,
+                    format_func=rotulo_origem,
+                )
+                dt_ed = ce2.date_input(
+                    "Próxima revisão",
+                    value=row_ed["_prox_dt"] or hoje,
+                )
+                nv_ed = ce3.number_input("Nível (0–5)", min_value=0, max_value=5, value=int(row_ed["_nivel"]))
+                frente_ed = st.text_area("Frente / Erro", value=row_ed["_frente"], height=85)
+                verso_ed = st.text_area("Verso / Regra correta", value=row_ed["_verso"], height=100)
+                salvar_ed = st.form_submit_button("💾 Salvar alterações", type="primary", width="stretch")
+
+            if salvar_ed:
+                if not frente_ed.strip() or not verso_ed.strip():
+                    st.warning("Frente e verso não podem ficar vazios.")
+                else:
+                    try:
+                        upsert_por_chave(
+                            "flashcards",
+                            "id_card",
+                            cid_ed,
+                            {
+                                "id_card": cid_ed,
+                                "id_usuario": user["id_usuario"],
+                                "id_concurso": limpar_id(row_ed.get("id_concurso", user["id_concurso"])),
+                                "disciplina": row_ed["_disc"],
+                                "id_assunto": row_ed["_assunto_id"],
+                                "origem": orig_ed,
+                                "frente": frente_ed.strip(),
+                                "verso": verso_ed.strip(),
+                                "nivel_dominio": int(nv_ed),
+                                "repeticoes": int(row_ed["_reps"]),
+                                "data_proxima_revisao": dt_ed.isoformat(),
+                                "criado_em": row_ed["_criado"],
+                            },
+                        )
+                        st.success("Registro atualizado!")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Erro ao atualizar: {exc}")
+
+            cd1, cd2 = st.columns([2, 1])
+            conf_del = cd1.checkbox("Confirmar exclusão definitiva deste registro", key=f"chk_del_{cid_ed}")
+            if cd2.button("🗑️ Excluir", width="stretch", key=f"btn_del_{cid_ed}"):
+                if not conf_del:
+                    st.warning("Marque a caixa de confirmação antes de excluir.")
+                else:
+                    try:
+                        excluir_por_chave("flashcards", "id_card", cid_ed)
+                        st.success("Registro excluído.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Erro ao excluir: {exc}")
 def _layout_grafico(fig: go.Figure, altura: int = 320, titulo_y: str = "") -> go.Figure:
     fig.update_layout(
         height=altura,
@@ -1344,11 +2026,13 @@ def aba_mentor_ia(user: dict):
             with st.chat_message(papel):
                 st.write(m.get("mensagem", ""))
 
-    with st.form("form_chat_mentor", clear_on_submit=True):
+    mentor_seq = st.session_state.setdefault("mentor_seq", 0)
+    with st.form(f"form_chat_mentor_{mentor_seq}", clear_on_submit=False):
         msg_user = st.text_area(
             "Sua mensagem para o Mentor:",
             placeholder="Ex.: Por enquanto quero pausar uma disciplina e focar 50 min nas matérias mais cobradas.",
             height=90,
+            key=f"txt_mentor_{mentor_seq}",
         )
         enviar = st.form_submit_button("Enviar", type="primary", width="stretch")
 
@@ -1399,7 +2083,10 @@ def aba_mentor_ia(user: dict):
                     },
                 ],
             )
+            st.session_state["mentor_seq"] = mentor_seq + 1
             st.rerun()
+        except Exception as exc:
+            st.error(f"Erro ao conversar com o Gemini: {exc}")
         except Exception as exc:
             st.error(f"Erro ao conversar com o Gemini: {exc}")
 
@@ -1604,7 +2291,7 @@ def main():
             st.session_state.pop("user", None)
             st.rerun()
 
-    titulos_tabs = ["🎯 Metas", "📚 Teoria & Lei Seca", "📊 Desempenho", "🤖 Mentor IA"]
+    titulos_tabs = ["🎯 Metas", "📚 Teoria & Lei Seca", "🧠 Revisão Ativa", "📊 Desempenho", "🤖 Mentor IA"]
     if user["is_admin"]:
         titulos_tabs.append("⚙️ Admin")
 
@@ -1614,11 +2301,13 @@ def main():
     with tabs[1]:
         aba_teoria_lei(user)
     with tabs[2]:
-        aba_desempenho(user)
+        aba_revisao_ativa(user)
     with tabs[3]:
+        aba_desempenho(user)
+    with tabs[4]:
         aba_mentor_ia(user)
     if user["is_admin"]:
-        with tabs[4]:
+        with tabs[5]:
             aba_admin()
 
 
