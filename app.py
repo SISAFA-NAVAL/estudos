@@ -55,43 +55,6 @@ def aplicar_css():
     st.markdown(
         textwrap.dedent(
             """
-            .flashcard-box {
-                background: rgba(30, 41, 59, 0.78);
-                border: 1px solid rgba(148, 163, 184, 0.24);
-                border-left: 4px solid #38bdf8;
-                border-radius: 14px;
-                padding: 20px 22px;
-                margin: 10px 0 12px 0;
-            }
-            .flashcard-box.erro {
-                border-left-color: #f43f5e;
-            }
-            .flashcard-answer {
-                background: rgba(16, 185, 129, 0.10);
-                border: 1px solid rgba(16, 185, 129, 0.35);
-                border-left: 4px solid #10b981;
-                border-radius: 14px;
-                padding: 18px 22px;
-                margin: 8px 0 14px 0;
-                color: #f1f5f9;
-            }
-            .badge-err {
-                background: rgba(244, 63, 94, 0.16);
-                color: #fda4af;
-                border: 1px solid rgba(244, 63, 94, 0.40);
-            }
-            .flashcard-text {
-                color: #f8fafc;
-                font-size: 1.04rem;
-                line-height: 1.55;
-                white-space: pre-wrap;
-                margin-top: 8px;
-            }
-            .flashcard-sub {
-                color: #94a3b8;
-                font-size: 0.80rem;
-                margin-top: 4px;
-            }
             <style>
             [data-testid="stAppViewContainer"] {
                 background: linear-gradient(180deg, #0f172a 0%, #0b1120 100%);
@@ -193,6 +156,11 @@ def aplicar_css():
                 color: #6ee7b7;
                 border: 1px solid rgba(16, 185, 129, 0.35);
             }
+            .badge-err {
+                background: rgba(244, 63, 94, 0.16);
+                color: #fda4af;
+                border: 1px solid rgba(244, 63, 94, 0.40);
+            }
             .checklist-title {
                 color: #f1f5f9;
                 font-size: 0.95rem;
@@ -220,12 +188,43 @@ def aplicar_css():
                 padding-top: 2px;
                 text-align: right;
             }
+            .flashcard-box {
+                background: rgba(30, 41, 59, 0.78);
+                border: 1px solid rgba(148, 163, 184, 0.24);
+                border-left: 4px solid #38bdf8;
+                border-radius: 14px;
+                padding: 20px 22px;
+                margin: 10px 0 12px 0;
+            }
+            .flashcard-box.erro {
+                border-left-color: #f43f5e;
+            }
+            .flashcard-answer {
+                background: rgba(16, 185, 129, 0.10);
+                border: 1px solid rgba(16, 185, 129, 0.35);
+                border-left: 4px solid #10b981;
+                border-radius: 14px;
+                padding: 18px 22px;
+                margin: 8px 0 14px 0;
+                color: #f1f5f9;
+            }
+            .flashcard-text {
+                color: #f8fafc;
+                font-size: 1.04rem;
+                line-height: 1.55;
+                white-space: pre-wrap;
+                margin-top: 8px;
+            }
+            .flashcard-sub {
+                color: #94a3b8;
+                font-size: 0.80rem;
+                margin-top: 4px;
+            }
             </style>
             """
         ).strip(),
         unsafe_allow_html=True,
     )
-
 
 def esc(val) -> str:
     return html.escape(str(val or ""), quote=True)
