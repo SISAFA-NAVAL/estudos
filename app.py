@@ -631,7 +631,61 @@ def aba_metas(user: dict):
     )
     opcoes_mat = lista_mat if lista_mat else ["Geral"]
 
-    # Criação manual de meta enquanto o gerador automático por IA (v2) não entra
+    # Carrega cadernos do concurso (id_usuario lá é curto: 1, 2..., por isso filtra por id_concurso)
+    df_cadernos = ler_aba("caderno_questoes")
+    mapa_cadernos: dict[str, dict] = {}
+    cadernos_lista: list[tuple[str, str]] = []
+    if not df_cadernos.empty and "id_caderno" in df_cadernos.columns:
+        df_c_filt = df_cadernos.copy()
+        if "id_concurso" in df_c_filt.columns:
+            df_c_filt = df_c_filt[
+                df_c_filt["id_concurso"].apply(limpar_id) == limpar_id(user["id_concurso"])
+            ]
+        for _, rc in df_c_filt.iterrows():
+            cid = limpar_id(rc.get("id_caderno", ""))
+            if not cid:
+                continue
+            disc_c = str(rc.get("disciplina", "")).strip()
+            ass_c = str(rc.get("id_assunto", "")).strip()
+            link_c = url_segura(str(rc.get("link_tec", "")).strip())
+            mapa_cadernos[cid] = {
+                "disciplina": disc_c,
+                "assunto": ass_c,
+                "link": link_c,
+            }
+            cadernos_lista.append((cid, f"{cid} — {disc_c} ({ass_c})" if ass_c else f"{cid} — {disc_c}"))
+    cadernos_lista.sort(key=lambda x: x[0])
+
+    # Carrega leis secas do concurso para exibir link clicável também em metas de lei seca
+    df_leis = ler_aba("lei_seca")
+    mapa_leis: dict[str, dict] = {}
+    if not df_leis.empty and "id_lei" in df_leis.columns:
+        df_l_filt = df_leis.copy()
+        if "id_concurso" in df_l_filt.columns:
+            df_l_filt = df_l_filt[
+                df_l_filt["id_concurso"].apply(limpar_id) == limpar_id(user["id_concurso"])
+            ]
+        for _, rl in df_l_filt.iterrows():
+            lid = limpar_id(rl.get("id_lei", ""))
+            if lid:
+                mapa_leis[lid] = {
+                    "norma": str(rl.get("norma", "")).strip(),
+                    "link": url_segura(str(rl.get("link_norma", "")).strip()),
+                }
+
+    # Prazo de revisão de erros vindo de config_metas (padrão: 14 dias)
+    prazo_revisao_dias = 14
+    df_cfg = ler_aba("config_metas")
+    if not df_cfg.empty and "id_usuario" in df_cfg.columns:
+        m_cfg = df_cfg[df_cfg["id_usuario"].apply(limpar_cpf) == user["id_usuario"]]
+        if not m_cfg.empty and "prazo_revisao_erros_dias" in m_cfg.columns:
+            prazo_revisao_dias = clamp_int(
+                para_int(m_cfg.iloc[0].get("prazo_revisao_erros_dias", 14), 14),
+                1,
+                90,
+            )
+
+    # Criação manual de meta
     with st.expander("➕ Adicionar meta manual"):
         with st.form("form_nova_meta", clear_on_submit=True):
             c1, c2, c3 = st.columns([2, 1.3, 1])
@@ -641,6 +695,10 @@ def aba_metas(user: dict):
                 ["teoria", "lei_seca", "questoes", "revisao", "flashcards", "discursiva", "simulado"],
             )
             prev_m = c3.number_input("Previsto (min)", min_value=5, max_value=480, value=50, step=5)
+            alvo_m = st.text_input(
+                "ID alvo (opcional — ex.: C1-0151, DCON01 ou L1-0013)",
+                placeholder="Deixe em branco ou informe o ID para habilitar o link direto",
+            )
             titulo_m = st.text_input("Título da meta", placeholder="Ex.: Aula 01 — Princípios orçamentários")
             instr_m = st.text_input("Observação / foco (opcional)")
             criar_m = st.form_submit_button("Criar meta", type="primary", width="stretch")
@@ -660,7 +718,7 @@ def aba_metas(user: dict):
                                 "tipo_meta": tipo_m,
                                 "id_concurso": user["id_concurso"],
                                 "disciplina": disc_m,
-                                "id_alvo": "",
+                                "id_alvo": limpar_id(alvo_m),
                                 "titulo_meta": titulo_m.strip(),
                                 "instrucao_ia": instr_m.strip(),
                                 "tempo_previsto_min": int(prev_m),
@@ -712,17 +770,73 @@ def aba_metas(user: dict):
             df_t_u["_min"] = col_series(df_t_u, "tempo_min").apply(lambda v: para_int(v, 0))
             tempo_por_meta = df_t_u[df_t_u["_m"] != ""].groupby("_m")["_min"].sum().to_dict()
 
+    # Histórico de questões do usuário (resumo por meta + pendentes de revisão por caderno)
+    df_questoes = ler_aba("evolucao_questoes")
+    q_por_meta: dict[str, tuple[int, int]] = {}
+    pend_revisao_por_caderno: dict[str, list[dict]] = {}
+    if not df_questoes.empty and "id_usuario" in df_questoes.columns:
+        df_q_u = df_questoes[df_questoes["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
+        if not df_q_u.empty:
+            df_q_u["_m"] = col_series(df_q_u, "id_meta").apply(limpar_id)
+            df_q_u["_ac"] = col_series(df_q_u, "acertos").apply(lambda v: para_int(v, 0))
+            df_q_u["_tot"] = col_series(df_q_u, "total_questoes").apply(lambda v: para_int(v, 0))
+            g_q = df_q_u[df_q_u["_m"] != ""].groupby("_m")[["_ac", "_tot"]].sum()
+            q_por_meta = {k: (int(r["_ac"]), int(r["_tot"])) for k, r in g_q.iterrows()}
+
+            for _, rq in df_q_u.iterrows():
+                cad_k = limpar_id(rq.get("id_caderno", ""))
+                rev_ok = para_bool(rq.get("revisao_feita", ""))
+                id_ex = limpar_id(rq.get("id_exec_questoes", ""))
+                if cad_k and id_ex and not rev_ok and str(rq.get("tipo_resolucao", "")).strip().lower() == "nova":
+                    pend_revisao_por_caderno.setdefault(cad_k, []).append(
+                        {col: str(rq.get(col, "")).strip() for col in df_questoes.columns}
+                    )
+
     for idx_linha, (_, row) in enumerate(minhas.iterrows()):
         id_meta_raw = limpar_id(row.get("id_meta", ""))
         key_suf = id_meta_raw if id_meta_raw else f"row_{idx_linha}"
         ja_done = bool(row["_done"])
         tipo_meta = str(row.get("tipo_meta", "estudo")).strip() or "estudo"
+        tipo_low = tipo_meta.lower()
+        eh_questoes = tipo_low == "questoes"
         disc_meta = str(row.get("disciplina", "")).strip()
+        id_alvo = limpar_id(row.get("id_alvo", ""))
         titulo_meta = str(row.get("titulo_meta", "")).strip()
         instr_meta = str(row.get("instrucao_ia", "")).strip()
         prev_min = clamp_int(para_int(row.get("tempo_previsto_min", 50), 50), 1, 720)
         feito_min = int(tempo_por_meta.get(id_meta_raw, 0)) if id_meta_raw else 0
         dt_conc = str(row.get("data_conclusao", "")).strip()
+
+        # Resolve link clicável (caderno_questoes -> lei_seca -> URL na instrução)
+        href_meta = ""
+        rotulo_link = "Abrir link ↗"
+        if tipo_low in ("questoes", "discursiva") and id_alvo in mapa_cadernos and mapa_cadernos[id_alvo]["link"]:
+            href_meta = mapa_cadernos[id_alvo]["link"]
+            rotulo_link = "🔗 Abrir caderno no TEC ↗"
+        elif tipo_low == "lei_seca" and id_alvo in mapa_leis and mapa_leis[id_alvo]["link"]:
+            href_meta = mapa_leis[id_alvo]["link"]
+            rotulo_link = "⚖️ Abrir norma ↗"
+        elif id_alvo in mapa_cadernos and mapa_cadernos[id_alvo]["link"]:
+            href_meta = mapa_cadernos[id_alvo]["link"]
+            rotulo_link = "🔗 Abrir caderno no TEC ↗"
+        else:
+            m_url = re.search(r"https?://[^\s\)\],;]+", instr_meta)
+            if m_url:
+                href_meta = url_segura(m_url.group(0))
+
+        link_html = (
+            f'<div style="margin-top:6px;">'
+            f'<a class="checklist-link" href="{href_meta}" target="_blank" rel="noopener noreferrer">{esc(rotulo_link)}</a>'
+            f'</div>'
+            if href_meta
+            else ""
+        )
+
+        info_q = ""
+        if id_meta_raw and id_meta_raw in q_por_meta:
+            ac_m, tot_m = q_por_meta[id_meta_raw]
+            if tot_m > 0:
+                info_q = f" · Questões: {ac_m}/{tot_m} ({ac_m / tot_m * 100:.1f}%)"
 
         badge_cls = "badge-meta badge-done" if ja_done else "badge-meta"
         card_cls = "meta-card done" if ja_done else "meta-card"
@@ -737,12 +851,17 @@ def aba_metas(user: dict):
             f"{esc(disc_meta)} — {esc(titulo_meta)}"
             f"</div>"
             f"{sub_instr}"
-            f'<div class="kpi-sub">⏱ Previsto: {fmt_horas(prev_min)} · Registrado: {fmt_horas(feito_min)}{info_conc}</div>'
+            f"{link_html}"
+            f'<div class="kpi-sub">⏱ Previsto: {fmt_horas(prev_min)} · Registrado: {fmt_horas(feito_min)}{info_q}{info_conc}</div>'
             f"</div>",
             unsafe_allow_html=True,
         )
 
-        label_exp = "⏱ Registrar tempo nesta meta" if not ja_done else "➕ Registrar tempo adicional"
+        if eh_questoes:
+            label_exp = "📝 Registrar questões e tempo nesta meta" if not ja_done else "➕ Registrar nova bateria / revisão"
+        else:
+            label_exp = "⏱ Registrar tempo nesta meta" if not ja_done else "➕ Registrar tempo adicional"
+
         with st.expander(label_exp):
             with st.form(key=f"form_reg_meta_{key_suf}", clear_on_submit=True):
                 c1, c2, c3 = st.columns([1.2, 1, 1.4])
@@ -760,13 +879,117 @@ def aba_metas(user: dict):
                     value=not ja_done,
                     key=f"chk_meta_{key_suf}",
                 )
-                salvar_exec = st.form_submit_button("💾 Salvar tempo", type="primary", width="stretch")
+
+                caderno_escolhido = id_alvo
+                tipo_res = "nova"
+                acertos_q = 0
+                total_q = 0
+                id_origem_esc = ""
+                obs_erros_q = ""
+
+                if eh_questoes:
+                    st.markdown("**Desempenho no caderno (salvo em `evolucao_questoes`)**")
+                    if not id_alvo and cadernos_lista:
+                        op_ids = [""] + [x[0] for x in cadernos_lista]
+                        labels_cad = {x[0]: x[1] for x in cadernos_lista}
+                        caderno_escolhido = st.selectbox(
+                            "Caderno resolvido",
+                            op_ids,
+                            format_func=lambda k: "Selecione um caderno..." if not k else labels_cad.get(k, k),
+                            key=f"cad_{key_suf}",
+                        )
+                    elif id_alvo:
+                        st.caption(f"Caderno vinculado: **{id_alvo}**")
+
+                    q1, q2, q3 = st.columns([1.2, 1, 1])
+                    tipo_res = q1.selectbox(
+                        "Tipo de resolução",
+                        ["nova", "revisao_erros"],
+                        format_func=lambda v: "Resolução nova" if v == "nova" else "Revisão de erros",
+                        key=f"tipores_{key_suf}",
+                    )
+                    acertos_q = q2.number_input("Acertos", min_value=0, max_value=500, value=0, step=1, key=f"ac_{key_suf}")
+                    total_q = q3.number_input("Total de questões", min_value=1, max_value=500, value=20, step=1, key=f"tot_{key_suf}")
+
+                    pends_orig = pend_revisao_por_caderno.get(limpar_id(caderno_escolhido), [])
+                    if pends_orig:
+                        op_orig = [""] + [p["id_exec_questoes"] for p in pends_orig]
+                        lbl_orig = {
+                            p["id_exec_questoes"]: f"{p['id_exec_questoes']} ({p.get('data_execucao', '')} · {p.get('acertos', '0')}/{p.get('total_questoes', '0')})"
+                            for p in pends_orig
+                        }
+                        id_origem_esc = st.selectbox(
+                            "Bateria original (preencha se for revisão de erros)",
+                            op_orig,
+                            format_func=lambda k: "Nenhuma" if not k else lbl_orig.get(k, k),
+                            key=f"orig_{key_suf}",
+                        )
+
+                    obs_erros_q = st.text_input(
+                        "Observações / assuntos que errou (opcional)",
+                        key=f"obs_{key_suf}",
+                    )
+
+                texto_btn = "💾 Salvar questões e tempo" if eh_questoes else "💾 Salvar tempo"
+                salvar_exec = st.form_submit_button(texto_btn, type="primary", width="stretch")
 
             if salvar_exec:
                 if not id_meta_raw:
-                    st.warning("Esta linha está sem `id_meta` na planilha. Preencha um ID único para vincular o tempo.")
+                    st.warning("Esta linha está sem `id_meta` na planilha. Preencha um ID único para vincular o registro.")
+                elif eh_questoes and not limpar_id(caderno_escolhido):
+                    st.warning("Selecione o caderno resolvido antes de salvar.")
+                elif eh_questoes and int(acertos_q) > int(total_q):
+                    st.warning("O número de acertos não pode ser maior que o total de questões.")
                 else:
                     try:
+                        id_ref = ""
+                        id_assunto_tempo = id_alvo
+
+                        if eh_questoes:
+                            id_exec_q = novo_id("QST")
+                            id_cad_limpo = limpar_id(caderno_escolhido)
+                            id_ref = id_exec_q
+                            id_assunto_tempo = id_cad_limpo
+
+                            teve_erro = int(acertos_q) < int(total_q)
+                            dt_limite_rev = (
+                                (dt_exec + timedelta(days=prazo_revisao_dias)).isoformat()
+                                if tipo_res == "nova" and teve_erro
+                                else ""
+                            )
+                            rev_feita_nova = "FALSE" if (tipo_res == "nova" and teve_erro) else "TRUE"
+
+                            anexar_linhas(
+                                "evolucao_questoes",
+                                [
+                                    {
+                                        "id_exec_questoes": id_exec_q,
+                                        "data_execucao": dt_exec.isoformat(),
+                                        "id_usuario": user["id_usuario"],
+                                        "id_caderno": id_cad_limpo,
+                                        "id_meta": id_meta_raw,
+                                        "tipo_resolucao": tipo_res,
+                                        "id_exec_origem": limpar_id(id_origem_esc) if tipo_res == "revisao_erros" else "",
+                                        "acertos": int(acertos_q),
+                                        "total_questoes": int(total_q),
+                                        "tempo_min": int(mins_exec),
+                                        "data_limite_revisao": dt_limite_rev,
+                                        "revisao_feita": rev_feita_nova,
+                                        "obs_erros": obs_erros_q.strip(),
+                                    }
+                                ],
+                            )
+
+                            # Se marcou revisão de erros com bateria original, dá baixa na pendência de origem
+                            if tipo_res == "revisao_erros" and limpar_id(id_origem_esc):
+                                orig_alvo = next(
+                                    (p for p in pend_revisao_por_caderno.get(id_cad_limpo, []) if p["id_exec_questoes"] == limpar_id(id_origem_esc)),
+                                    None,
+                                )
+                                if orig_alvo:
+                                    orig_alvo["revisao_feita"] = "TRUE"
+                                    upsert_por_chave("evolucao_questoes", "id_exec_questoes", orig_alvo["id_exec_questoes"], orig_alvo)
+
                         anexar_linhas(
                             "evolucao_tempo",
                             [
@@ -776,14 +999,15 @@ def aba_metas(user: dict):
                                     "id_usuario": user["id_usuario"],
                                     "id_concurso": user["id_concurso"],
                                     "disciplina": disc_meta,
-                                    "id_assunto": limpar_id(row.get("id_alvo", "")),
+                                    "id_assunto": id_assunto_tempo,
                                     "tipo_atividade": tipo_meta,
                                     "tempo_min": int(mins_exec),
                                     "id_meta": id_meta_raw,
-                                    "id_referencia": "",
+                                    "id_referencia": id_ref,
                                 }
                             ],
                         )
+
                         if concluir_chk:
                             reg_meta = {
                                 "id_meta": id_meta_raw,
@@ -792,7 +1016,7 @@ def aba_metas(user: dict):
                                 "tipo_meta": tipo_meta,
                                 "id_concurso": limpar_id(row.get("id_concurso", user["id_concurso"])),
                                 "disciplina": disc_meta,
-                                "id_alvo": limpar_id(row.get("id_alvo", "")),
+                                "id_alvo": id_alvo if id_alvo else id_assunto_tempo,
                                 "titulo_meta": titulo_meta,
                                 "instrucao_ia": instr_meta,
                                 "tempo_previsto_min": int(prev_min),
@@ -800,10 +1024,15 @@ def aba_metas(user: dict):
                                 "data_conclusao": dt_exec.isoformat(),
                             }
                             upsert_por_chave("metas_semanais", "id_meta", id_meta_raw, reg_meta)
-                        st.success(f"{int(mins_exec)} min registrados em {disc_meta}!")
+
+                        if eh_questoes:
+                            pct_exec = (int(acertos_q) / int(total_q) * 100.0) if int(total_q) else 0.0
+                            st.success(f"{int(acertos_q)}/{int(total_q)} ({pct_exec:.1f}%) e {int(mins_exec)} min registrados em {disc_meta}!")
+                        else:
+                            st.success(f"{int(mins_exec)} min registrados em {disc_meta}!")
                         st.rerun()
                     except Exception as exc:
-                        st.error(f"Erro ao registrar tempo na meta: {exc}")
+                        st.error(f"Erro ao registrar na meta: {exc}")
 
 
 def _render_lista_checklist(
