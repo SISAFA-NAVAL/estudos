@@ -44,7 +44,7 @@ def fundo_login(caminho="familia.jpeg"):
         )
         
 st.set_page_config(
-    page_title="QG de Estudos",
+    page_title="de Estudos",
     page_icon="🎯",
     layout="wide",
     initial_sidebar_state="expanded",
