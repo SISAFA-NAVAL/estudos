@@ -44,7 +44,7 @@ def fundo_login(caminho="familia.jpeg"):
         )
         
 st.set_page_config(
-    page_title="de Estudos",
+    page_title="Planejamento de Estudos",
     page_icon="🎯",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -903,7 +903,7 @@ def tela_login():
         st.markdown(
             '<div class="kpi-card" style="text-align:center; margin-top:44px;">'
             '<div class="kpi-label">Planejamento Inteligente</div>'
-            '<div style="font-size:2.1rem; font-weight:800; color:#f8fafc;">🎯 QG de Estudos</div>'
+            '<div style="font-size:2.1rem; font-weight:800; color:#f8fafc;">🎯 de Estudos</div>'
             "</div>",
             unsafe_allow_html=True,
         )
