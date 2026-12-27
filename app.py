@@ -56,6 +56,177 @@ def aplicar_css():
         textwrap.dedent(
             """
             <style>
+            /* === CONTAGEM REGRESSIVA NEON (SIDEBAR) === */
+            .countdown-neon {
+                background: radial-gradient(circle at top left, rgba(34, 211, 238, 0.16), rgba(15, 23, 42, 0.94) 70%);
+                border: 1.5px solid #22d3ee;
+                border-radius: 16px;
+                padding: 18px 16px;
+                margin: 12px 0 16px 0;
+                text-align: center;
+                box-shadow: 0 0 12px rgba(34, 211, 238, 0.38), inset 0 0 16px rgba(34, 211, 238, 0.12);
+                animation: neonPulseCiano 2.8s ease-in-out infinite;
+            }
+            .countdown-neon.alerta {
+                background: radial-gradient(circle at top left, rgba(250, 204, 21, 0.16), rgba(15, 23, 42, 0.94) 70%);
+                border-color: #facc15;
+                box-shadow: 0 0 14px rgba(250, 204, 21, 0.42), inset 0 0 16px rgba(250, 204, 21, 0.12);
+                animation: neonPulseAlerta 2.2s ease-in-out infinite;
+            }
+            .countdown-neon.urgente {
+                background: radial-gradient(circle at top left, rgba(255, 46, 99, 0.22), rgba(15, 23, 42, 0.94) 70%);
+                border-color: #ff2e63;
+                box-shadow: 0 0 16px rgba(255, 46, 99, 0.55), inset 0 0 18px rgba(255, 46, 99, 0.16);
+                animation: neonPulseVermelho 1.6s ease-in-out infinite;
+            }
+            .countdown-neon.pre {
+                background: radial-gradient(circle at top left, rgba(167, 139, 250, 0.18), rgba(15, 23, 42, 0.94) 70%);
+                border-color: #a78bfa;
+                box-shadow: 0 0 14px rgba(167, 139, 250, 0.42), inset 0 0 16px rgba(167, 139, 250, 0.12);
+                animation: neonPulseVioleta 3.0s ease-in-out infinite;
+            }
+            .countdown-label {
+                font-size: 0.72rem;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: 0.14em;
+                color: #bae6fd;
+                margin-bottom: 6px;
+            }
+            .countdown-value {
+                font-size: 2.55rem;
+                font-weight: 800;
+                line-height: 1.05;
+                color: #e0faff;
+                letter-spacing: -0.02em;
+                text-shadow: 0 0 8px rgba(34, 211, 238, 0.85), 0 0 22px rgba(34, 211, 238, 0.55);
+            }
+            .countdown-neon.alerta .countdown-label { color: #fef08a; }
+            .countdown-neon.alerta .countdown-value {
+                color: #fef9c3;
+                text-shadow: 0 0 8px rgba(250, 204, 21, 0.85), 0 0 22px rgba(250, 204, 21, 0.50);
+            }
+            .countdown-neon.urgente .countdown-label { color: #fecdd3; }
+            .countdown-neon.urgente .countdown-value {
+                color: #ffe4e6;
+                text-shadow: 0 0 10px rgba(255, 46, 99, 0.95), 0 0 24px rgba(255, 46, 99, 0.65);
+            }
+            .countdown-neon.pre .countdown-label { color: #ddd6fe; }
+            .countdown-neon.pre .countdown-value {
+                font-size: 1.95rem;
+                color: #ede9fe;
+                text-shadow: 0 0 8px rgba(167, 139, 250, 0.85), 0 0 20px rgba(167, 139, 250, 0.50);
+            }
+            .countdown-sub {
+                font-size: 0.78rem;
+                color: #cbd5e1;
+                margin-top: 8px;
+                opacity: 0.9;
+            }
+            @keyframes neonPulseCiano {
+                0%, 100% { box-shadow: 0 0 12px rgba(34, 211, 238, 0.35), inset 0 0 14px rgba(34, 211, 238, 0.10); }
+                50% { box-shadow: 0 0 22px rgba(34, 211, 238, 0.62), inset 0 0 20px rgba(34, 211, 238, 0.18); }
+            }
+            @keyframes neonPulseAlerta {
+                0%, 100% { box-shadow: 0 0 12px rgba(250, 204, 21, 0.38), inset 0 0 14px rgba(250, 204, 21, 0.10); }
+                50% { box-shadow: 0 0 24px rgba(250, 204, 21, 0.65), inset 0 0 20px rgba(250, 204, 21, 0.20); }
+            }
+            @keyframes neonPulseVermelho {
+                0%, 100% { box-shadow: 0 0 14px rgba(255, 46, 99, 0.48), inset 0 0 14px rgba(255, 46, 99, 0.14); }
+                50% { box-shadow: 0 0 28px rgba(255, 46, 99, 0.85), inset 0 0 22px rgba(255, 46, 99, 0.24); }
+            }
+            @keyframes neonPulseVioleta {
+                0%, 100% { box-shadow: 0 0 12px rgba(167, 139, 250, 0.36), inset 0 0 14px rgba(167, 139, 250, 0.10); }
+                50% { box-shadow: 0 0 22px rgba(167, 139, 250, 0.62), inset 0 0 20px rgba(167, 139, 250, 0.18); }
+            }
+            
+            /* === PAINEL DE ESTATÍSTICAS DE CURTO PRAZO (ABA METAS) === */
+            .metas-painel {
+                background: linear-gradient(145deg, rgba(15, 23, 42, 0.88), rgba(30, 41, 59, 0.66));
+                border: 1px solid rgba(56, 189, 248, 0.26);
+                border-radius: 16px;
+                padding: 16px 18px;
+                margin: 8px 0 14px 0;
+                box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+            }
+            .metas-mini-card {
+                background: rgba(15, 23, 42, 0.72);
+                border: 1px solid rgba(148, 163, 184, 0.18);
+                border-radius: 12px;
+                padding: 12px 14px;
+                height: 100%;
+            }
+            .metas-mini-label {
+                font-size: 0.70rem;
+                font-weight: 600;
+                text-transform: uppercase;
+                letter-spacing: 0.08em;
+                color: #94a3b8;
+                margin-bottom: 4px;
+            }
+            .metas-mini-val {
+                font-size: 1.50rem;
+                font-weight: 800;
+                color: #f8fafc;
+                line-height: 1.1;
+            }
+            .metas-mini-sub {
+                font-size: 0.76rem;
+                color: #cbd5e1;
+                margin-top: 5px;
+            }
+            .prog-bar-bg {
+                background: rgba(148, 163, 184, 0.18);
+                border-radius: 999px;
+                height: 6px;
+                margin-top: 8px;
+                overflow: hidden;
+            }
+            .prog-bar-fill {
+                background: linear-gradient(90deg, #38bdf8, #00f59b);
+                height: 100%;
+                border-radius: 999px;
+                box-shadow: 0 0 8px rgba(0, 245, 155, 0.65);
+            }
+            .status-neon-ok {
+                display: inline-block;
+                padding: 5px 14px;
+                border-radius: 999px;
+                font-size: 0.85rem;
+                font-weight: 800;
+                letter-spacing: 0.08em;
+                color: #a7f3d0;
+                background: rgba(0, 245, 155, 0.12);
+                border: 1.5px solid #00f59b;
+                box-shadow: 0 0 12px rgba(0, 245, 155, 0.42);
+                text-shadow: 0 0 8px rgba(0, 245, 155, 0.75);
+            }
+            .status-neon-atraso {
+                display: inline-block;
+                padding: 5px 14px;
+                border-radius: 999px;
+                font-size: 0.85rem;
+                font-weight: 800;
+                letter-spacing: 0.08em;
+                color: #ffe4e6;
+                background: rgba(255, 46, 99, 0.16);
+                border: 1.5px solid #ff2e63;
+                box-shadow: 0 0 16px rgba(255, 46, 99, 0.65), inset 0 0 10px rgba(255, 46, 99, 0.20);
+                text-shadow: 0 0 10px rgba(255, 46, 99, 0.95), 0 0 20px rgba(255, 46, 99, 0.65);
+                animation: neonPulseVermelho 1.5s ease-in-out infinite;
+            }
+            .status-neon-neutro {
+                display: inline-block;
+                padding: 5px 14px;
+                border-radius: 999px;
+                font-size: 0.85rem;
+                font-weight: 700;
+                letter-spacing: 0.08em;
+                color: #cbd5e1;
+                background: rgba(148, 163, 184, 0.14);
+                border: 1px solid rgba(148, 163, 184, 0.35);
+            }
+            
             [data-testid="stAppViewContainer"] {
                 background: linear-gradient(180deg, #0f172a 0%, #0b1120 100%);
                 color: #e2e8f0;
@@ -784,12 +955,251 @@ def tela_login():
 # ==============================================================================
 def aba_metas(user: dict):
     st.subheader("Metas da Semana")
-    semana_atual = segunda_da_semana()
-    st.caption(
-        f"Semana iniciada em **{semana_atual}** · "
-        "Todo registro de tempo de estudo acontece aqui nas metas."
+    hoje = date.today()
+    semana_atual = segunda_da_semana(hoje)
+
+    # Lê as abas uma única vez para alimentar o quadro-resumo e a lista abaixo
+    df_metas = ler_aba("metas_semanais")
+    df_tempo = ler_aba("evolucao_tempo")
+    df_questoes = ler_aba("evolucao_questoes")
+
+    minhas_todas = pd.DataFrame()
+    if not df_metas.empty and "id_usuario" in df_metas.columns:
+        df_m_tmp = df_metas.copy()
+        df_m_tmp["_u"] = df_m_tmp["id_usuario"].apply(limpar_cpf)
+        minhas_todas = df_m_tmp[df_m_tmp["_u"] == user["id_usuario"]].copy()
+        if not minhas_todas.empty:
+            minhas_todas["_sem"] = col_series(minhas_todas, "semana_inicio")
+            minhas_todas["_done"] = col_series(minhas_todas, "status").apply(esta_concluido)
+
+    # Semanas disponíveis (com metas + semana atual)
+    semanas_disp = (
+        sorted(
+            {s for s in minhas_todas["_sem"].tolist() if parse_data(s) is not None} | {semana_atual},
+            reverse=True,
+        )
+        if not minhas_todas.empty
+        else [semana_atual]
+    )
+    idx_padrao = semanas_disp.index(semana_atual) if semana_atual in semanas_disp else 0
+
+    def _fmt_semana(s_iso: str) -> str:
+        d_ini = parse_data(s_iso)
+        if not d_ini:
+            return s_iso
+        d_fim = d_ini + timedelta(days=6)
+        suf = " · semana atual" if s_iso == semana_atual else ""
+        return f"{d_ini.strftime('%d/%m/%Y')} a {d_fim.strftime('%d/%m/%Y')}{suf}"
+
+    c_cap, c_sem = st.columns([2.2, 1.3])
+    c_cap.caption("Todo registro de tempo e de questões acontece aqui nas metas.")
+    semana_sel = c_sem.selectbox(
+        "Período de análise",
+        semanas_disp,
+        index=idx_padrao,
+        format_func=_fmt_semana,
+        label_visibility="collapsed",
+        key="sel_periodo_metas",
+    )
+    ini_periodo = parse_data(semana_sel) or parse_data(semana_atual)
+    fim_periodo = ini_periodo + timedelta(days=6)
+
+    # --- QUADRO DE ESTATÍSTICAS DE CURTO PRAZO (PERÍODO SELECIONADO) ---
+    df_per = (
+        minhas_todas[minhas_todas["_sem"] == semana_sel].copy()
+        if not minhas_todas.empty
+        else pd.DataFrame()
+    )
+    total_per = len(df_per)
+    concl_per = int(df_per["_done"].sum()) if total_per else 0
+    pend_per = total_per - concl_per
+    pct_concl = (concl_per / total_per * 100.0) if total_per else 0.0
+    prev_total_per = (
+        int(sum(para_int(v, 0) for v in col_series(df_per, "tempo_previsto_min").tolist()))
+        if total_per
+        else 0
     )
 
+    # Tempo estudado NO PERÍODO (evolucao_tempo)
+    df_t_u = pd.DataFrame()
+    min_periodo = 0.0
+    if not df_tempo.empty and "id_usuario" in df_tempo.columns:
+        df_t_u = df_tempo[df_tempo["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
+        if not df_t_u.empty:
+            df_t_u["_dt"] = parse_datas_series(col_series(df_t_u, "data_execucao"))
+            df_t_u["_min"] = pd.to_numeric(
+                col_series(df_t_u, "tempo_min").str.replace(",", ".", regex=False),
+                errors="coerce",
+            ).fillna(0.0)
+            mask_t_per = (df_t_u["_dt"] >= pd.Timestamp(ini_periodo)) & (
+                df_t_u["_dt"] <= pd.Timestamp(fim_periodo)
+            )
+            min_periodo = float(df_t_u.loc[mask_t_per, "_min"].sum())
+
+    # Desempenho médio DO PERÍODO (evolucao_questoes)
+    df_q_u = pd.DataFrame()
+    ac_per, tot_q_per = 0, 0
+    if not df_questoes.empty and "id_usuario" in df_questoes.columns:
+        df_q_u = df_questoes[df_questoes["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
+        if not df_q_u.empty:
+            df_q_u["_dt"] = parse_datas_series(col_series(df_q_u, "data_execucao"))
+            df_q_u["_ac"] = pd.to_numeric(
+                col_series(df_q_u, "acertos").str.replace(",", ".", regex=False),
+                errors="coerce",
+            ).fillna(0.0)
+            df_q_u["_tot"] = pd.to_numeric(
+                col_series(df_q_u, "total_questoes").str.replace(",", ".", regex=False),
+                errors="coerce",
+            ).fillna(0.0)
+            mask_q_per = (df_q_u["_dt"] >= pd.Timestamp(ini_periodo)) & (
+                df_q_u["_dt"] <= pd.Timestamp(fim_periodo)
+            )
+            ac_per = int(df_q_u.loc[mask_q_per, "_ac"].sum())
+            tot_q_per = int(df_q_u.loc[mask_q_per, "_tot"].sum())
+
+    desemp_val = f"{(ac_per / tot_q_per * 100.0):.1f}%" if tot_q_per > 0 else "—"
+    desemp_sub = f"{ac_per}/{tot_q_per} questões no período" if tot_q_per > 0 else "Sem baterias no período"
+
+    # Situação ("EM DIA" / "EM ATRASO")
+    if total_per == 0:
+        sit_html = '<span class="status-neon-neutro">SEM METAS</span>'
+        sit_sub = f"Período: {ini_periodo.strftime('%d/%m')} a {fim_periodo.strftime('%d/%m')}"
+    elif pend_per == 0:
+        sit_html = '<span class="status-neon-ok">✓ EM DIA</span>'
+        sit_sub = "Todas as metas concluídas"
+    elif hoje > fim_periodo:
+        sit_html = '<span class="status-neon-atraso">⚠ EM ATRASO</span>'
+        sit_sub = f"Prazo venceu em {fim_periodo.strftime('%d/%m/%Y')} ({pend_per} pendente{'s' if pend_per > 1 else ''})"
+    else:
+        sit_html = '<span class="status-neon-ok">● EM DIA</span>'
+        sit_sub = f"Dentro do prazo · limite {fim_periodo.strftime('%d/%m/%Y')}"
+
+    # Alerta discreto caso haja metas vencidas de outras semanas
+    atraso_anterior = 0
+    if not minhas_todas.empty:
+        for _, ra in minhas_todas[~minhas_todas["_done"]].iterrows():
+            d_sem_a = parse_data(ra.get("_sem", ""))
+            if d_sem_a and (d_sem_a + timedelta(days=6)) < hoje and str(ra.get("_sem", "")) != semana_sel:
+                atraso_anterior += 1
+
+    col_stats, col_pizza = st.columns([1.45, 1])
+    with col_stats:
+        alerta_ant_html = (
+            f'<div style="margin-top:10px; font-size:0.78rem; color:#fda4af;">'
+            f'⚠ Há <b style="color:#ff2e63; text-shadow:0 0 8px rgba(255,46,99,0.7);">{atraso_anterior}</b> '
+            f'meta(s) pendente(s) vencida(s) em semana(s) anterior(es).'
+            f"</div>"
+            if atraso_anterior > 0
+            else ""
+        )
+        st.markdown(
+            f'<div class="metas-painel">'
+            f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">'
+            f'<span style="font-size:0.84rem; font-weight:700; color:#e2e8f0; text-transform:uppercase; letter-spacing:0.08em;">'
+            f'📌 Resumo · {ini_periodo.strftime("%d/%m")} a {fim_periodo.strftime("%d/%m")}'
+            f"</span>"
+            f'<div style="text-align:right;">{sit_html}'
+            f'<div style="font-size:0.72rem; color:#94a3b8; margin-top:4px;">{esc(sit_sub)}</div>'
+            f"</div>"
+            f"</div>"
+            f'<div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px;">'
+            f'<div class="metas-mini-card">'
+            f'<div class="metas-mini-label">Metas no período</div>'
+            f'<div class="metas-mini-val">{total_per}</div>'
+            f'<div class="metas-mini-sub">{concl_per} concluída(s) · {pend_per} pendente(s)</div>'
+            f"</div>"
+            f'<div class="metas-mini-card">'
+            f'<div class="metas-mini-label">% Concluídas</div>'
+            f'<div class="metas-mini-val">{pct_concl:.1f}%</div>'
+            f'<div class="prog-bar-bg"><div class="prog-bar-fill" style="width:{min(100.0, pct_concl):.1f}%;"></div></div>'
+            f"</div>"
+            f'<div class="metas-mini-card">'
+            f'<div class="metas-mini-label">Horas estudadas no período</div>'
+            f'<div class="metas-mini-val">{esc(fmt_horas(min_periodo))}</div>'
+            f'<div class="metas-mini-sub">Previsto nas metas: {esc(fmt_horas(prev_total_per))}</div>'
+            f"</div>"
+            f'<div class="metas-mini-card">'
+            f'<div class="metas-mini-label">Desempenho médio</div>'
+            f'<div class="metas-mini-val">{esc(desemp_val)}</div>'
+            f'<div class="metas-mini-sub">{esc(desemp_sub)}</div>'
+            f"</div>"
+            f"</div>"
+            f"{alerta_ant_html}"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+
+    with col_pizza:
+        if total_per == 0:
+            st.info("Nenhuma meta neste período para montar a distribuição por tipo.")
+        else:
+            nomes_tipo = {
+                "teoria": "Teoria",
+                "questoes": "Questões",
+                "lei_seca": "Lei Seca",
+                "discursiva": "Discursiva",
+                "revisao": "Revisão",
+                "flashcards": "Flashcards",
+                "simulado": "Simulado",
+            }
+            cores_tipo = {
+                "Teoria": "#38bdf8",
+                "Questões": "#a78bfa",
+                "Lei Seca": "#facc15",
+                "Discursiva": "#f472b6",
+                "Revisão": "#fb923c",
+                "Flashcards": "#00f59b",
+                "Simulado": "#ff3b5c",
+            }
+            tipos_s = (
+                col_series(df_per, "tipo_meta")
+                .str.lower()
+                .replace("", "outro")
+                .map(lambda k: nomes_tipo.get(k, k.replace("_", " ").title()))
+            )
+            cont_tipos = tipos_s.value_counts()
+            labels_pz = cont_tipos.index.tolist()
+            vals_pz = cont_tipos.values.tolist()
+            cores_pz = [cores_tipo.get(lb, "#64748b") for lb in labels_pz]
+
+            fig_pz = go.Figure(
+                go.Pie(
+                    labels=labels_pz,
+                    values=vals_pz,
+                    hole=0.56,
+                    sort=True,
+                    marker=dict(colors=cores_pz, line=dict(color="#0b1120", width=2.2)),
+                    textinfo="label+percent",
+                    textfont=dict(size=11, color="#f8fafc"),
+                    hovertemplate="<b>%{label}</b><br>%{value} meta(s) (%{percent})<extra></extra>",
+                )
+            )
+            fig_pz.update_layout(
+                height=275,
+                margin=dict(l=8, r=8, t=26, b=8),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                font=dict(color="#e2e8f0", size=11),
+                showlegend=False,
+                title=dict(
+                    text="Distribuição por tipo de meta",
+                    x=0.5,
+                    font=dict(size=12, color="#94a3b8"),
+                ),
+                annotations=[
+                    dict(
+                        text=f"<b>{total_per}</b><br><span style='font-size:10px;color:#94a3b8'>metas</span>",
+                        x=0.5,
+                        y=0.5,
+                        font=dict(size=18, color="#f8fafc"),
+                        showarrow=False,
+                    )
+                ],
+                hoverlabel=dict(bgcolor="#0f172a", bordercolor="#38bdf8", font=dict(color="#f8fafc")),
+            )
+            st.plotly_chart(fig_pz, width="stretch")
+
+    # Carrega disciplinas, cadernos, leis secas e config_metas
     df_disc = ler_disciplinas_norm()
     lista_mat = (
         sorted(
@@ -804,7 +1214,7 @@ def aba_metas(user: dict):
     )
     opcoes_mat = lista_mat if lista_mat else ["Geral"]
 
-    # Carrega cadernos do concurso (id_usuario lá é curto: 1, 2..., por isso filtra por id_concurso)
+    # Carrega cadernos do concurso
     df_cadernos = ler_aba("caderno_questoes")
     mapa_cadernos: dict[str, dict] = {}
     cadernos_lista: list[tuple[str, str]] = []
@@ -814,6 +1224,143 @@ def aba_metas(user: dict):
             df_c_filt = df_c_filt[
                 df_c_filt["id_concurso"].apply(limpar_id) == limpar_id(user["id_concurso"])
             ]
+        for _, rc in df_c_filt.iterrows():
+            cid = limpar_id(rc.get("id_caderno", ""))
+            if not cid:
+                continue
+            disc_c = str(rc.get("disciplina", "")).strip()
+            ass_c = str(rc.get("id_assunto", "")).strip()
+            link_c = url_segura(str(rc.get("link_tec", "")).strip())
+            mapa_cadernos[cid] = {"disciplina": disc_c, "assunto": ass_c, "link": link_c}
+            cadernos_lista.append((cid, f"{cid} — {disc_c} ({ass_c})" if ass_c else f"{cid} — {disc_c}"))
+    cadernos_lista.sort(key=lambda x: x[0])
+
+    # Carrega leis secas do concurso
+    df_leis = ler_aba("lei_seca")
+    mapa_leis: dict[str, dict] = {}
+    if not df_leis.empty and "id_lei" in df_leis.columns:
+        df_l_filt = df_leis.copy()
+        if "id_concurso" in df_l_filt.columns:
+            df_l_filt = df_l_filt[
+                df_l_filt["id_concurso"].apply(limpar_id) == limpar_id(user["id_concurso"])
+            ]
+        for _, rl in df_l_filt.iterrows():
+            lid = limpar_id(rl.get("id_lei", ""))
+            if lid:
+                mapa_leis[lid] = {
+                    "norma": str(rl.get("norma", "")).strip(),
+                    "link": url_segura(str(rl.get("link_norma", "")).strip()),
+                }
+
+    # Prazo de revisão de erros vindo de config_metas (padrão: 14 dias)
+    prazo_revisao_dias = 14
+    df_cfg = ler_aba("config_metas")
+    if not df_cfg.empty and "id_usuario" in df_cfg.columns:
+        m_cfg = df_cfg[df_cfg["id_usuario"].apply(limpar_cpf) == user["id_usuario"]]
+        if not m_cfg.empty and "prazo_revisao_erros_dias" in m_cfg.columns:
+            prazo_revisao_dias = clamp_int(
+                para_int(m_cfg.iloc[0].get("prazo_revisao_erros_dias", 14), 14),
+                1,
+                90,
+            )
+
+    # Criação manual de meta (já salva na semana selecionada acima)
+    with st.expander("➕ Adicionar meta manual"):
+        with st.form("form_nova_meta", clear_on_submit=True):
+            c1, c2, c3 = st.columns([2, 1.3, 1])
+            disc_m = c1.selectbox("Disciplina", opcoes_mat)
+            tipo_m = c2.selectbox(
+                "Tipo de tarefa",
+                ["teoria", "lei_seca", "questoes", "revisao", "flashcards", "discursiva", "simulado"],
+            )
+            prev_m = c3.number_input("Previsto (min)", min_value=5, max_value=480, value=50, step=5)
+            alvo_m = st.text_input(
+                "ID alvo (opcional — ex.: C1-0151, DCON01 ou L1-0013)",
+                placeholder="Deixe em branco ou informe o ID para habilitar o link direto",
+            )
+            titulo_m = st.text_input("Título da meta", placeholder="Ex.: Aula 01 — Princípios orçamentários")
+            instr_m = st.text_input("Observação / foco (opcional)")
+            criar_m = st.form_submit_button("Criar meta", type="primary", width="stretch")
+
+        if criar_m:
+            if not titulo_m.strip():
+                st.warning("Informe um título para a meta.")
+            else:
+                try:
+                    anexar_linhas(
+                        "metas_semanais",
+                        [
+                            {
+                                "id_meta": novo_id("META"),
+                                "id_usuario": user["id_usuario"],
+                                "semana_inicio": semana_sel,
+                                "tipo_meta": tipo_m,
+                                "id_concurso": user["id_concurso"],
+                                "disciplina": disc_m,
+                                "id_alvo": limpar_id(alvo_m),
+                                "titulo_meta": titulo_m.strip(),
+                                "instrucao_ia": instr_m.strip(),
+                                "tempo_previsto_min": int(prev_m),
+                                "status": "pendente",
+                                "data_conclusao": "",
+                            }
+                        ],
+                    )
+                    st.success("Meta criada!")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Erro ao criar meta: {exc}")
+
+    if minhas_todas.empty:
+        st.info("Você ainda não tem metas registradas. Crie a primeira acima!")
+        return
+
+    c_fil, c_per = st.columns([2, 1.2])
+    filtro_metas = c_fil.radio(
+        "Mostrar",
+        ["Pendentes", "Todas", "Concluídas"],
+        horizontal=True,
+        label_visibility="collapsed",
+        key="radio_filtro_metas",
+    )
+    so_periodo = c_per.checkbox(
+        "Filtrar cards pelo período acima",
+        value=False,
+        key="chk_so_periodo_metas",
+    )
+
+    minhas = df_per.copy() if so_periodo else minhas_todas.copy()
+    if filtro_metas == "Pendentes":
+        minhas = minhas[~minhas["_done"]]
+    elif filtro_metas == "Concluídas":
+        minhas = minhas[minhas["_done"]]
+
+    if minhas.empty:
+        st.info(f"Nenhuma meta em **{filtro_metas.lower()}** para esse filtro.")
+        return
+
+    tempo_por_meta: dict[str, int] = {}
+    if not df_t_u.empty and "id_meta" in df_t_u.columns:
+        df_t_u["_m"] = col_series(df_t_u, "id_meta").apply(limpar_id)
+        g_t = df_t_u[df_t_u["_m"] != ""].groupby("_m")["_min"].sum()
+        tempo_por_meta = {k: int(round(v)) for k, v in g_t.items()}
+
+    q_por_meta: dict[str, tuple[int, int]] = {}
+    pend_revisao_por_caderno: dict[str, list[dict]] = {}
+    if not df_q_u.empty:
+        df_q_u["_m"] = col_series(df_q_u, "id_meta").apply(limpar_id)
+        g_q = df_q_u[df_q_u["_m"] != ""].groupby("_m")[["_ac", "_tot"]].sum()
+        q_por_meta = {k: (int(r["_ac"]), int(r["_tot"])) for k, r in g_q.iterrows()}
+
+        for _, rq in df_q_u.iterrows():
+            cad_k = limpar_id(rq.get("id_caderno", ""))
+            rev_ok = para_bool(rq.get("revisao_feita", ""))
+            id_ex = limpar_id(rq.get("id_exec_questoes", ""))
+            if cad_k and id_ex and not rev_ok and str(rq.get("tipo_resolucao", "")).strip().lower() == "nova":
+                pend_revisao_por_caderno.setdefault(cad_k, []).append(
+                    {col: str(rq.get(col, "")).strip() for col in df_questoes.columns}
+                )
+    
         for _, rc in df_c_filt.iterrows():
             cid = limpar_id(rc.get("id_caderno", ""))
             if not cid:
@@ -2095,44 +2642,300 @@ def aba_desempenho(user: dict):
     st.divider()
 
     # --- GRÁFICO 2: % DE ACERTOS POR MATÉRIA ---
-    st.markdown("#### Percentual de acertos por matéria")
+    st.markdown("#### Desempenho por disciplina")
     if df_q.empty or total_questoes_periodo == 0:
         st.info(
             "Quando você registrar baterias de questões na aba `evolucao_questoes` "
-            "(vinculadas a `caderno_questoes`), o percentual de acertos por matéria aparecerá aqui."
+            "(vinculadas a `caderno_questoes`), o gráfico polar e a dispersão por registro aparecerão aqui."
         )
     else:
+        def _quebrar_label(txt: str, limite: int = 18) -> str:
+            txt = str(txt or "").strip()
+            if len(txt) <= limite:
+                return txt
+            linhas, atual = [], ""
+            for palavra in txt.split():
+                cand = f"{atual} {palavra}".strip()
+                if len(cand) <= limite or not atual:
+                    atual = cand
+                else:
+                    linhas.append(atual)
+                    atual = palavra
+            if atual:
+                linhas.append(atual)
+            return "<br>".join(linhas[:3])
+
+        df_pts = df_q[df_q["total_num"] > 0].copy()
+        df_pts["pct"] = df_pts["acertos_num"] / df_pts["total_num"] * 100.0
+        df_pts["disciplina_limpa"] = (
+            df_pts["disciplina_limpa"].fillna("Sem disciplina").astype(str).str.strip().replace("", "Sem disciplina")
+        )
+        if "data_dt" in df_pts.columns:
+            df_pts["dt_txt"] = df_pts["data_dt"].dt.strftime("%d/%m/%Y").fillna("Sem data")
+        else:
+            dt_tmp = parse_datas_series(col_series(df_pts, "data_execucao"))
+            df_pts["dt_txt"] = dt_tmp.dt.strftime("%d/%m/%Y").fillna("Sem data")
+        df_pts["cad_txt"] = (
+            df_pts["id_caderno_str"].replace("", "—")
+            if "id_caderno_str" in df_pts.columns
+            else "—"
+        )
+
         df_acc = (
-            df_q.groupby("disciplina_limpa", as_index=False)
+            df_pts.groupby("disciplina_limpa", as_index=False)
             .agg(acertos=("acertos_num", "sum"), total=("total_num", "sum"))
         )
         df_acc = df_acc[df_acc["total"] > 0].copy()
         df_acc["pct"] = df_acc["acertos"] / df_acc["total"] * 100.0
-        df_acc = df_acc.sort_values("pct", ascending=True)
+        df_acc = df_acc.sort_values("disciplina_limpa", ascending=True).reset_index(drop=True)
 
-        cores = [
-            "#10b981" if v >= 80 else "#f59e0b" if v >= 60 else "#f43f5e"
+        discs_ord = df_acc["disciplina_limpa"].tolist()
+        labels_pol = [_quebrar_label(d, 18) for d in discs_ord]
+        cores_med = [
+            "#ff3b5c" if v < 80.0 else "#facc15" if v <= 90.0 else "#00f59b"
             for v in df_acc["pct"]
         ]
-        fig_acc = go.Figure(
-            go.Bar(
-                x=df_acc["pct"],
-                y=df_acc["disciplina_limpa"],
-                orientation="h",
-                marker=dict(color=cores),
-                text=[
-                    f"{p:.1f}% ({int(a)}/{int(t)})"
-                    for p, a, t in zip(df_acc["pct"], df_acc["acertos"], df_acc["total"])
-                ],
-                textposition="outside",
-                cliponaxis=False,
-                hovertemplate="<b>%{y}</b><br>%{x:.1f}% de acerto<extra></extra>",
+
+        # 2A — GRÁFICO POLAR (MÉDIA POR MATÉRIA)
+        fig_pol = go.Figure()
+        if len(df_acc) >= 3:
+            theta_f = labels_pol + [labels_pol[0]]
+            r_f = df_acc["pct"].tolist() + [df_acc["pct"].iloc[0]]
+            cd_f = [
+                [d, float(p), int(a), int(t)]
+                for d, p, a, t in zip(
+                    df_acc["disciplina_limpa"], df_acc["pct"], df_acc["acertos"], df_acc["total"]
+                )
+            ]
+            cd_f.append(cd_f[0])
+
+            fig_pol.add_trace(
+                go.Scatterpolar(
+                    r=[80] * len(theta_f),
+                    theta=theta_f,
+                    mode="lines",
+                    line=dict(color="rgba(250, 204, 21, 0.55)", width=1.2, dash="dash"),
+                    hoverinfo="skip",
+                    name="Meta 80%",
+                )
             )
+            fig_pol.add_trace(
+                go.Scatterpolar(
+                    r=[90] * len(theta_f),
+                    theta=theta_f,
+                    mode="lines",
+                    line=dict(color="rgba(0, 245, 155, 0.55)", width=1.2, dash="dot"),
+                    hoverinfo="skip",
+                    name="Excelência 90%",
+                )
+            )
+            fig_pol.add_trace(
+                go.Scatterpolar(
+                    r=r_f,
+                    theta=theta_f,
+                    mode="lines+markers",
+                    fill="toself",
+                    fillcolor="rgba(56, 189, 248, 0.18)",
+                    line=dict(color="#38bdf8", width=2.8),
+                    marker=dict(
+                        size=10,
+                        color=cores_med + [cores_med[0]],
+                        line=dict(color="#0f172a", width=1.5),
+                    ),
+                    customdata=cd_f,
+                    hovertemplate=(
+                        "<b>%{customdata[0]}</b><br>"
+                        "Média: <b>%{customdata[1]:.1f}%</b><br>"
+                        "Acertos: %{customdata[2]}/%{customdata[3]}<extra></extra>"
+                    ),
+                    name="Média da matéria",
+                )
+            )
+        else:
+            fig_pol.add_trace(
+                go.Barpolar(
+                    r=df_acc["pct"],
+                    theta=labels_pol,
+                    marker=dict(color=cores_med, line=dict(color="#0f172a", width=1.5)),
+                    customdata=list(
+                        zip(
+                            df_acc["disciplina_limpa"],
+                            df_acc["acertos"].astype(int),
+                            df_acc["total"].astype(int),
+                        )
+                    ),
+                    hovertemplate=(
+                        "<b>%{customdata[0]}</b><br>"
+                        "Média: <b>%{r:.1f}%</b><br>"
+                        "Acertos: %{customdata[1]}/%{customdata[2]}<extra></extra>"
+                    ),
+                    name="Média da matéria",
+                )
+            )
+
+        fig_pol.update_layout(
+            height=430,
+            margin=dict(l=55, r=55, t=42, b=52),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            font=dict(color="#e2e8f0", size=11),
+            polar=dict(
+                bgcolor="rgba(15, 23, 42, 0.55)",
+                radialaxis=dict(
+                    visible=True,
+                    range=[0, 105],
+                    tickvals=[0, 20, 40, 60, 80, 90, 100],
+                    ticksuffix="%",
+                    tickfont=dict(size=10, color="#94a3b8"),
+                    gridcolor="rgba(148, 163, 184, 0.16)",
+                    linecolor="rgba(148, 163, 184, 0.16)",
+                ),
+                angularaxis=dict(
+                    tickfont=dict(size=11, color="#e2e8f0"),
+                    gridcolor="rgba(148, 163, 184, 0.16)",
+                    linecolor="rgba(148, 163, 184, 0.25)",
+                ),
+            ),
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=-0.16,
+                xanchor="center",
+                x=0.5,
+                bgcolor="rgba(0,0,0,0)",
+                font=dict(size=11, color="#cbd5e1"),
+            ),
+            hoverlabel=dict(bgcolor="#0f172a", bordercolor="#38bdf8", font=dict(color="#f8fafc")),
         )
-        fig_acc.add_vline(x=80, line_dash="dash", line_color="rgba(16, 185, 129, 0.65)")
-        _layout_grafico(fig_acc, altura=max(260, 42 * len(df_acc) + 60))
-        fig_acc.update_xaxes(range=[0, 122], ticksuffix="%")
-        st.plotly_chart(fig_acc, width="stretch")
+
+        # 2B — DISPERSÃO 2D (TODOS OS REGISTROS POR MATÉRIA)
+        mapa_x = {d: i for i, d in enumerate(discs_ord)}
+        df_pts["x_base"] = df_pts["disciplina_limpa"].map(mapa_x)
+        df_pts["_grp"] = df_pts["disciplina_limpa"] + "|" + df_pts["pct"].round(1).astype(str)
+        df_pts["_cnt"] = df_pts.groupby("_grp")["_grp"].transform("count")
+        df_pts["_idx"] = df_pts.groupby("_grp").cumcount()
+        df_pts["x_plot"] = df_pts.apply(
+            lambda r: r["x_base"]
+            + (
+                (r["_idx"] - (r["_cnt"] - 1) / 2.0) * min(0.14, 0.38 / max(r["_cnt"], 1))
+                if r["_cnt"] > 1
+                else 0.0
+            ),
+            axis=1,
+        )
+        df_pts["sz"] = df_pts["total_num"].apply(
+            lambda t: max(11.0, min(25.0, 9.0 + (float(t) ** 0.5) * 2.1))
+        )
+
+        fig_disp = go.Figure()
+        fig_disp.add_hrect(y0=0, y1=80, fillcolor="rgba(255, 59, 92, 0.045)", line_width=0, layer="below")
+        fig_disp.add_hrect(y0=80, y1=90, fillcolor="rgba(250, 204, 21, 0.055)", line_width=0, layer="below")
+        fig_disp.add_hrect(y0=90, y1=106, fillcolor="rgba(0, 245, 155, 0.055)", line_width=0, layer="below")
+        fig_disp.add_hline(y=80, line_dash="dash", line_color="rgba(250, 204, 21, 0.58)", line_width=1.3)
+        fig_disp.add_hline(y=90, line_dash="dot", line_color="rgba(0, 245, 155, 0.60)", line_width=1.3)
+
+        faixas = [
+            ("< 80%", df_pts[df_pts["pct"] < 80.0], "#ff3b5c", "rgba(255, 59, 92, 0.28)", "#ffb3c1"),
+            (
+                "80% a 90%",
+                df_pts[(df_pts["pct"] >= 80.0) & (df_pts["pct"] <= 90.0)],
+                "#facc15",
+                "rgba(250, 204, 21, 0.26)",
+                "#fef08a",
+            ),
+            ("> 90%", df_pts[df_pts["pct"] > 90.0], "#00f59b", "rgba(0, 245, 155, 0.26)", "#a7f3d0"),
+        ]
+        for nome_f, sub, cor, halo, borda in faixas:
+            if sub.empty:
+                continue
+            fig_disp.add_trace(
+                go.Scatter(
+                    x=sub["x_plot"],
+                    y=sub["pct"],
+                    mode="markers",
+                    marker=dict(size=sub["sz"] + 10, color=halo, line=dict(width=0)),
+                    hoverinfo="skip",
+                    showlegend=False,
+                )
+            )
+            fig_disp.add_trace(
+                go.Scatter(
+                    x=sub["x_plot"],
+                    y=sub["pct"],
+                    mode="markers",
+                    name=nome_f,
+                    marker=dict(
+                        size=sub["sz"],
+                        color=cor,
+                        opacity=0.95,
+                        line=dict(width=1.8, color=borda),
+                    ),
+                    customdata=list(
+                        zip(
+                            sub["disciplina_limpa"],
+                            sub["dt_txt"],
+                            sub["cad_txt"],
+                            sub["acertos_num"].astype(int),
+                            sub["total_num"].astype(int),
+                            sub["pct"],
+                        )
+                    ),
+                    hovertemplate=(
+                        "<b>%{customdata[0]}</b><br>"
+                        "Data: %{customdata[1]} · Caderno: %{customdata[2]}<br>"
+                        "Desempenho: <b>%{customdata[5]:.1f}%</b> (%{customdata[3]}/%{customdata[4]})"
+                        "<extra></extra>"
+                    ),
+                )
+            )
+
+        fig_disp.update_layout(
+            height=430,
+            margin=dict(l=46, r=20, t=24, b=82),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(15, 23, 42, 0.45)",
+            font=dict(color="#e2e8f0", size=11),
+            xaxis=dict(
+                tickmode="array",
+                tickvals=list(range(len(discs_ord))),
+                ticktext=[_quebrar_label(d, 15) for d in discs_ord],
+                range=[-0.6, len(discs_ord) - 0.4],
+                tickangle=-20 if len(discs_ord) > 5 else 0,
+                gridcolor="rgba(148, 163, 184, 0.12)",
+                zeroline=False,
+            ),
+            yaxis=dict(
+                range=[-5, 108],
+                tickvals=[0, 20, 40, 60, 80, 90, 100],
+                ticksuffix="%",
+                gridcolor="rgba(148, 163, 184, 0.14)",
+                zeroline=False,
+            ),
+            legend=dict(
+                orientation="h",
+                yanchor="top",
+                y=1.10,
+                xanchor="center",
+                x=0.5,
+                bgcolor="rgba(0,0,0,0)",
+                font=dict(size=11, color="#cbd5e1"),
+            ),
+            hoverlabel=dict(bgcolor="#0f172a", bordercolor="#334155", font=dict(color="#f8fafc")),
+        )
+
+        if len(df_acc) <= 5:
+            col_pol, col_disp = st.columns([1, 1.25])
+            with col_pol:
+                st.caption("🧭 Desempenho médio por matéria (polar)")
+                st.plotly_chart(fig_pol, width="stretch")
+            with col_disp:
+                st.caption("🎯 Registros individuais (tamanho = nº de questões)")
+                st.plotly_chart(fig_disp, width="stretch")
+        else:
+            st.caption("🧭 Desempenho médio por matéria (polar)")
+            st.plotly_chart(fig_pol, width="stretch")
+            st.caption("🎯 Registros individuais (tamanho = nº de questões)")
+            st.plotly_chart(fig_disp, width="stretch")
 
     st.divider()
 
@@ -2495,6 +3298,8 @@ def main():
     nome_concurso = f"Concurso {user['id_concurso']}"
     banca_txt = ""
     dias_restantes_txt = "Pré-edital"
+    dt_prova_obj = None
+    dias_diff = None
 
     if not df_c.empty and "id_concurso" in df_c.columns:
         m = df_c[df_c["id_concurso"].apply(limpar_id) == user["id_concurso"]]
@@ -2502,15 +3307,38 @@ def main():
             rc = m.iloc[0]
             nome_concurso = str(rc.get("nome_completo", nome_concurso)).strip()
             banca_txt = str(rc.get("banca", "")).strip()
-            dt_p = parse_data(rc.get("data_prova", ""))
-            if dt_p:
-                diff = (dt_p - date.today()).days
-                dias_restantes_txt = f"{diff} dias" if diff >= 0 else "Prova realizada"
+            dt_prova_obj = parse_data(rc.get("data_prova", ""))
+            if dt_prova_obj:
+                dias_diff = (dt_prova_obj - date.today()).days
+                dias_restantes_txt = f"{dias_diff} dias" if dias_diff >= 0 else "Prova realizada"
+
+    if dias_diff is None:
+        cls_neon = "countdown-neon pre"
+        sub_neon = "Aguardando data da prova"
+    elif dias_diff < 0:
+        cls_neon = "countdown-neon pre"
+        sub_neon = f"Realizada em {dt_prova_obj.strftime('%d/%m/%Y')}"
+    elif dias_diff <= 30:
+        cls_neon = "countdown-neon urgente"
+        sub_neon = f"Reta final · Prova em {dt_prova_obj.strftime('%d/%m/%Y')}"
+    elif dias_diff <= 60:
+        cls_neon = "countdown-neon alerta"
+        sub_neon = f"Foco total · Prova em {dt_prova_obj.strftime('%d/%m/%Y')}"
+    else:
+        cls_neon = "countdown-neon"
+        sub_neon = f"Prova em {dt_prova_obj.strftime('%d/%m/%Y')}"
 
     with st.sidebar:
         st.markdown(f"### 👋 {user['nome']}")
         st.caption(nome_concurso + (f" · {banca_txt}" if banca_txt else ""))
-        render_card("Contagem regressiva", dias_restantes_txt)
+        st.markdown(
+            f'<div class="{cls_neon}">'
+            f'<div class="countdown-label">⏳ Contagem regressiva</div>'
+            f'<div class="countdown-value">{esc(dias_restantes_txt)}</div>'
+            f'<div class="countdown-sub">{esc(sub_neon)}</div>'
+            f"</div>",
+            unsafe_allow_html=True,
+        )
         if st.button("🔄 Atualizar dados", width="stretch"):
             st.session_state["cache_versoes"] = {}
             mapa_abas.clear()
