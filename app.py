@@ -1904,16 +1904,17 @@ def aba_metas(user: dict):
         return
 
     tempo_por_meta: dict[str, int] = {}
-<<<<<<< HEAD
+    tempo_por_meta: dict[str, int] = {}
     tempo_por_ref: dict[str, int] = {}
-    if not df_tempo.empty and "id_usuario" in df_tempo.columns and "id_meta" in df_tempo.columns:
-        df_t_u = df_tempo[df_tempo["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
-        if not df_t_u.empty:
-            df_t_u["_m"] = df_t_u["id_meta"].apply(limpar_id)
-            df_t_u["_min"] = col_series(df_t_u, "tempo_min").apply(lambda v: para_int(v, 0))
-            tempo_por_meta = df_t_u[df_t_u["_m"] != ""].groupby("_m")["_min"].sum().to_dict()
+    if not df_t_u.empty:
+        if "id_meta" in df_t_u.columns:
+            df_t_u["_m"] = col_series(df_t_u, "id_meta").apply(limpar_id)
+            g_t = df_t_u[df_t_u["_m"] != ""].groupby("_m")["_min"].sum()
+            tempo_por_meta = {k: int(round(v)) for k, v in g_t.items()}
+        if "id_referencia" in df_t_u.columns:
             df_t_u["_ref"] = col_series(df_t_u, "id_referencia").apply(limpar_id)
-            tempo_por_ref = df_t_u[df_t_u["_ref"] != ""].groupby("_ref")["_min"].sum().to_dict()
+            g_ref = df_t_u[df_t_u["_ref"] != ""].groupby("_ref")["_min"].sum()
+            tempo_por_ref = {k: int(round(v)) for k, v in g_ref.items()}
 
     # Histórico de discursivas vinculadas por id_meta (último registro vence)
     df_discursivas = ler_aba("evolucao_discursivas")
@@ -1935,14 +1936,7 @@ def aba_metas(user: dict):
                 "nota_maxima": nm or 0.0,
                 "pct": (nf / nm * 100.0) if corrigida else 0.0,
             }
-
-=======
-    if not df_t_u.empty and "id_meta" in df_t_u.columns:
-        df_t_u["_m"] = col_series(df_t_u, "id_meta").apply(limpar_id)
-        g_t = df_t_u[df_t_u["_m"] != ""].groupby("_m")["_min"].sum()
-        tempo_por_meta = {k: int(round(v)) for k, v in g_t.items()}
->>>>>>> 0f1a0be541505261b653e4fedbf6aa3e63a80c9c
-
+            
     q_por_meta: dict[str, tuple[int, int]] = {}
     pend_revisao_por_caderno: dict[str, list[dict]] = {}
     if not df_q_u.empty:
@@ -2034,209 +2028,207 @@ def aba_metas(user: dict):
         )
 
         if eh_discursiva:
-          di_lbl = disc_por_meta.get(id_meta_raw)
-          if di_lbl and di_lbl["corrigida"]:
-              label_exp = f"📊 Ver correção ({di_lbl['nota_final']:.1f}/{di_lbl['nota_maxima']:.1f}) ou revisar"
-          elif di_lbl:
-              label_exp = "📝 Continuar rascunho / colar espelho e corrigir"
-          else:
-              label_exp = "✍️ Subir PDF/foto (OCR), revisar e corrigir discursiva"
-      elif eh_questoes:
-          label_exp = "📝 Registrar questões e tempo nesta meta" if not ja_done else "➕ Registrar nova bateria / revisão"
-      else:
-          label_exp = "⏱ Registrar tempo nesta meta" if not ja_done else "➕ Registrar tempo adicional"
+            di_lbl = disc_por_meta.get(id_meta_raw)
+            if di_lbl and di_lbl["corrigida"]:
+                label_exp = f"📊 Ver correção ({di_lbl['nota_final']:.1f}/{di_lbl['nota_maxima']:.1f}) ou revisar"
+            elif di_lbl:
+                label_exp = "📝 Continuar rascunho / colar espelho e corrigir"
+            else:
+                label_exp = "✍️ Subir PDF/foto (OCR), revisar e corrigir discursiva"
+        elif eh_questoes:
+            label_exp = "📝 Registrar questões e tempo nesta meta" if not ja_done else "➕ Registrar nova bateria / revisão"
+        else:
+            label_exp = "⏱ Registrar tempo nesta meta" if not ja_done else "➕ Registrar tempo adicional"
 
-      with st.expander(label_exp):
-          if eh_discursiva:
-              di_obj = disc_por_meta.get(id_meta_raw)
-              _render_expander_discursiva(
-                  user=user,
-                  row_meta=row,
-                  id_meta_raw=id_meta_raw,
-                  key_suf=key_suf,
-                  disc_meta=disc_meta,
-                  id_alvo=id_alvo,
-                  titulo_meta=titulo_meta,
-                  instr_meta=instr_meta,
-                  prev_min=prev_min,
-                  semana_atual=semana_atual,
-                  ja_done=ja_done,
-                  disc_existente=(di_obj["row"] if di_obj else None),
-                  tempo_por_ref=tempo_por_ref,
-              )
-          else:
-              # ... mantenha exatamente o `with st.form(key=f"form_reg_meta_{key_suf}", clear_on_submit=True):`
-              # e o `if salvar_exec:` que já existem, apenas recuados 4 espaços dentro deste `else:`
-            with st.form(key=f"form_reg_meta_{key_suf}", clear_on_submit=True):
-                c1, c2, c3 = st.columns([1.2, 1, 1.4])
-                dt_exec = c1.date_input("Data", value=date.today(), key=f"dt_{key_suf}")
-                mins_exec = c2.number_input(
-                    "Tempo estudado (min)",
-                    min_value=1,
-                    max_value=720,
-                    value=prev_min,
-                    step=5,
-                    key=f"min_{key_suf}",
+        with st.expander(label_exp):
+            if eh_discursiva:
+                di_obj = disc_por_meta.get(id_meta_raw)
+                _render_expander_discursiva(
+                    user=user,
+                    row_meta=row,
+                    id_meta_raw=id_meta_raw,
+                    key_suf=key_suf,
+                    disc_meta=disc_meta,
+                    id_alvo=id_alvo,
+                    titulo_meta=titulo_meta,
+                    instr_meta=instr_meta,
+                    prev_min=prev_min,
+                    semana_atual=semana_atual,
+                    ja_done=ja_done,
+                    disc_existente=(di_obj["row"] if di_obj else None),
+                    tempo_por_ref=tempo_por_ref,
                 )
-                concluir_chk = c3.checkbox(
-                    "Marcar meta como concluída",
-                    value=not ja_done,
-                    key=f"chk_meta_{key_suf}",
-                )
-
-                caderno_escolhido = id_alvo
-                tipo_res = "nova"
-                acertos_q = 0
-                total_q = 0
-                id_origem_esc = ""
-                obs_erros_q = ""
-
-                if eh_questoes:
-                    st.markdown("**Desempenho no caderno (salvo em `evolucao_questoes`)**")
-                    if not id_alvo and cadernos_lista:
-                        op_ids = [""] + [x[0] for x in cadernos_lista]
-                        labels_cad = {x[0]: x[1] for x in cadernos_lista}
-                        caderno_escolhido = st.selectbox(
-                            "Caderno resolvido",
-                            op_ids,
-                            format_func=lambda k: "Selecione um caderno..." if not k else labels_cad.get(k, k),
-                            key=f"cad_{key_suf}",
-                        )
-                    elif id_alvo:
-                        st.caption(f"Caderno vinculado: **{id_alvo}**")
-
-                    q1, q2, q3 = st.columns([1.2, 1, 1])
-                    tipo_res = q1.selectbox(
-                        "Tipo de resolução",
-                        ["nova", "revisao_erros"],
-                        format_func=lambda v: "Resolução nova" if v == "nova" else "Revisão de erros",
-                        key=f"tipores_{key_suf}",
+            else:
+                with st.form(key=f"form_reg_meta_{key_suf}", clear_on_submit=True):
+                    c1, c2, c3 = st.columns([1.2, 1, 1.4])
+                    dt_exec = c1.date_input("Data", value=date.today(), key=f"dt_{key_suf}")
+                    mins_exec = c2.number_input(
+                        "Tempo estudado (min)",
+                        min_value=1,
+                        max_value=720,
+                        value=prev_min,
+                        step=5,
+                        key=f"min_{key_suf}",
                     )
-                    acertos_q = q2.number_input("Acertos", min_value=0, max_value=500, value=0, step=1, key=f"ac_{key_suf}")
-                    total_q = q3.number_input("Total de questões", min_value=1, max_value=500, value=20, step=1, key=f"tot_{key_suf}")
-
-                    pends_orig = pend_revisao_por_caderno.get(limpar_id(caderno_escolhido), [])
-                    if pends_orig:
-                        op_orig = [""] + [p["id_exec_questoes"] for p in pends_orig]
-                        lbl_orig = {
-                            p["id_exec_questoes"]: f"{p['id_exec_questoes']} ({p.get('data_execucao', '')} · {p.get('acertos', '0')}/{p.get('total_questoes', '0')})"
-                            for p in pends_orig
-                        }
-                        id_origem_esc = st.selectbox(
-                            "Bateria original (preencha se for revisão de erros)",
-                            op_orig,
-                            format_func=lambda k: "Nenhuma" if not k else lbl_orig.get(k, k),
-                            key=f"orig_{key_suf}",
-                        )
-
-                    obs_erros_q = st.text_input(
-                        "Observações / assuntos que errou (opcional)",
-                        key=f"obs_{key_suf}",
+                    concluir_chk = c3.checkbox(
+                        "Marcar meta como concluída",
+                        value=not ja_done,
+                        key=f"chk_meta_{key_suf}",
                     )
 
-                texto_btn = "💾 Salvar questões e tempo" if eh_questoes else "💾 Salvar tempo"
-                salvar_exec = st.form_submit_button(texto_btn, type="primary", width="stretch")
+                    caderno_escolhido = id_alvo
+                    tipo_res = "nova"
+                    acertos_q = 0
+                    total_q = 0
+                    id_origem_esc = ""
+                    obs_erros_q = ""
 
-            if salvar_exec:
-                if not id_meta_raw:
-                    st.warning("Esta linha está sem `id_meta` na planilha. Preencha um ID único para vincular o registro.")
-                elif eh_questoes and not limpar_id(caderno_escolhido):
-                    st.warning("Selecione o caderno resolvido antes de salvar.")
-                elif eh_questoes and int(acertos_q) > int(total_q):
-                    st.warning("O número de acertos não pode ser maior que o total de questões.")
-                else:
-                    try:
-                        id_ref = ""
-                        id_assunto_tempo = id_alvo
-
-                        if eh_questoes:
-                            id_exec_q = novo_id("QST")
-                            id_cad_limpo = limpar_id(caderno_escolhido)
-                            id_ref = id_exec_q
-                            id_assunto_tempo = id_cad_limpo
-
-                            teve_erro = int(acertos_q) < int(total_q)
-                            dt_limite_rev = (
-                                (dt_exec + timedelta(days=prazo_revisao_dias)).isoformat()
-                                if tipo_res == "nova" and teve_erro
-                                else ""
+                    if eh_questoes:
+                        st.markdown("**Desempenho no caderno (salvo em `evolucao_questoes`)**")
+                        if not id_alvo and cadernos_lista:
+                            op_ids = [""] + [x[0] for x in cadernos_lista]
+                            labels_cad = {x[0]: x[1] for x in cadernos_lista}
+                            caderno_escolhido = st.selectbox(
+                                "Caderno resolvido",
+                                op_ids,
+                                format_func=lambda k: "Selecione um caderno..." if not k else labels_cad.get(k, k),
+                                key=f"cad_{key_suf}",
                             )
-                            rev_feita_nova = "FALSE" if (tipo_res == "nova" and teve_erro) else "TRUE"
+                        elif id_alvo:
+                            st.caption(f"Caderno vinculado: **{id_alvo}**")
+
+                        q1, q2, q3 = st.columns([1.2, 1, 1])
+                        tipo_res = q1.selectbox(
+                            "Tipo de resolução",
+                            ["nova", "revisao_erros"],
+                            format_func=lambda v: "Resolução nova" if v == "nova" else "Revisão de erros",
+                            key=f"tipores_{key_suf}",
+                        )
+                        acertos_q = q2.number_input("Acertos", min_value=0, max_value=500, value=0, step=1, key=f"ac_{key_suf}")
+                        total_q = q3.number_input("Total de questões", min_value=1, max_value=500, value=20, step=1, key=f"tot_{key_suf}")
+
+                        pends_orig = pend_revisao_por_caderno.get(limpar_id(caderno_escolhido), [])
+                        if pends_orig:
+                            op_orig = [""] + [p["id_exec_questoes"] for p in pends_orig]
+                            lbl_orig = {
+                                p["id_exec_questoes"]: f"{p['id_exec_questoes']} ({p.get('data_execucao', '')} · {p.get('acertos', '0')}/{p.get('total_questoes', '0')})"
+                                for p in pends_orig
+                            }
+                            id_origem_esc = st.selectbox(
+                                "Bateria original (preencha se for revisão de erros)",
+                                op_orig,
+                                format_func=lambda k: "Nenhuma" if not k else lbl_orig.get(k, k),
+                                key=f"orig_{key_suf}",
+                            )
+
+                        obs_erros_q = st.text_input(
+                            "Observações / assuntos que errou (opcional)",
+                            key=f"obs_{key_suf}",
+                        )
+
+                    texto_btn = "💾 Salvar questões e tempo" if eh_questoes else "💾 Salvar tempo"
+                    salvar_exec = st.form_submit_button(texto_btn, type="primary", width="stretch")
+
+                if salvar_exec:
+                    if not id_meta_raw:
+                        st.warning("Esta linha está sem `id_meta` na planilha. Preencha um ID único para vincular o registro.")
+                    elif eh_questoes and not limpar_id(caderno_escolhido):
+                        st.warning("Selecione o caderno resolvido antes de salvar.")
+                    elif eh_questoes and int(acertos_q) > int(total_q):
+                        st.warning("O número de acertos não pode ser maior que o total de questões.")
+                    else:
+                        try:
+                            id_ref = ""
+                            id_assunto_tempo = id_alvo
+
+                            if eh_questoes:
+                                id_exec_q = novo_id("QST")
+                                id_cad_limpo = limpar_id(caderno_escolhido)
+                                id_ref = id_exec_q
+                                id_assunto_tempo = id_cad_limpo
+
+                                teve_erro = int(acertos_q) < int(total_q)
+                                dt_limite_rev = (
+                                    (dt_exec + timedelta(days=prazo_revisao_dias)).isoformat()
+                                    if tipo_res == "nova" and teve_erro
+                                    else ""
+                                )
+                                rev_feita_nova = "FALSE" if (tipo_res == "nova" and teve_erro) else "TRUE"
+
+                                anexar_linhas(
+                                    "evolucao_questoes",
+                                    [
+                                        {
+                                            "id_exec_questoes": id_exec_q,
+                                            "data_execucao": dt_exec.isoformat(),
+                                            "id_usuario": user["id_usuario"],
+                                            "id_caderno": id_cad_limpo,
+                                            "id_meta": id_meta_raw,
+                                            "tipo_resolucao": tipo_res,
+                                            "id_exec_origem": limpar_id(id_origem_esc) if tipo_res == "revisao_erros" else "",
+                                            "acertos": int(acertos_q),
+                                            "total_questoes": int(total_q),
+                                            "tempo_min": int(mins_exec),
+                                            "data_limite_revisao": dt_limite_rev,
+                                            "revisao_feita": rev_feita_nova,
+                                            "obs_erros": obs_erros_q.strip(),
+                                        }
+                                    ],
+                                )
+
+                                # Se marcou revisão de erros com bateria original, dá baixa na pendência de origem
+                                if tipo_res == "revisao_erros" and limpar_id(id_origem_esc):
+                                    orig_alvo = next(
+                                        (p for p in pend_revisao_por_caderno.get(id_cad_limpo, []) if p["id_exec_questoes"] == limpar_id(id_origem_esc)),
+                                        None,
+                                    )
+                                    if orig_alvo:
+                                        orig_alvo["revisao_feita"] = "TRUE"
+                                        upsert_por_chave("evolucao_questoes", "id_exec_questoes", orig_alvo["id_exec_questoes"], orig_alvo)
 
                             anexar_linhas(
-                                "evolucao_questoes",
+                                "evolucao_tempo",
                                 [
                                     {
-                                        "id_exec_questoes": id_exec_q,
+                                        "id_tempo": novo_id("TMP"),
                                         "data_execucao": dt_exec.isoformat(),
                                         "id_usuario": user["id_usuario"],
-                                        "id_caderno": id_cad_limpo,
-                                        "id_meta": id_meta_raw,
-                                        "tipo_resolucao": tipo_res,
-                                        "id_exec_origem": limpar_id(id_origem_esc) if tipo_res == "revisao_erros" else "",
-                                        "acertos": int(acertos_q),
-                                        "total_questoes": int(total_q),
+                                        "id_concurso": user["id_concurso"],
+                                        "disciplina": disc_meta,
+                                        "id_assunto": id_assunto_tempo,
+                                        "tipo_atividade": tipo_meta,
                                         "tempo_min": int(mins_exec),
-                                        "data_limite_revisao": dt_limite_rev,
-                                        "revisao_feita": rev_feita_nova,
-                                        "obs_erros": obs_erros_q.strip(),
+                                        "id_meta": id_meta_raw,
+                                        "id_referencia": id_ref,
                                     }
                                 ],
                             )
 
-                            # Se marcou revisão de erros com bateria original, dá baixa na pendência de origem
-                            if tipo_res == "revisao_erros" and limpar_id(id_origem_esc):
-                                orig_alvo = next(
-                                    (p for p in pend_revisao_por_caderno.get(id_cad_limpo, []) if p["id_exec_questoes"] == limpar_id(id_origem_esc)),
-                                    None,
-                                )
-                                if orig_alvo:
-                                    orig_alvo["revisao_feita"] = "TRUE"
-                                    upsert_por_chave("evolucao_questoes", "id_exec_questoes", orig_alvo["id_exec_questoes"], orig_alvo)
-
-                        anexar_linhas(
-                            "evolucao_tempo",
-                            [
-                                {
-                                    "id_tempo": novo_id("TMP"),
-                                    "data_execucao": dt_exec.isoformat(),
-                                    "id_usuario": user["id_usuario"],
-                                    "id_concurso": user["id_concurso"],
-                                    "disciplina": disc_meta,
-                                    "id_assunto": id_assunto_tempo,
-                                    "tipo_atividade": tipo_meta,
-                                    "tempo_min": int(mins_exec),
+                            if concluir_chk:
+                                reg_meta = {
                                     "id_meta": id_meta_raw,
-                                    "id_referencia": id_ref,
+                                    "id_usuario": user["id_usuario"],
+                                    "semana_inicio": str(row.get("semana_inicio", semana_atual)).strip(),
+                                    "tipo_meta": tipo_meta,
+                                    "id_concurso": limpar_id(row.get("id_concurso", user["id_concurso"])),
+                                    "disciplina": disc_meta,
+                                    "id_alvo": id_alvo if id_alvo else id_assunto_tempo,
+                                    "titulo_meta": titulo_meta,
+                                    "instrucao_ia": instr_meta,
+                                    "tempo_previsto_min": int(prev_min),
+                                    "status": "concluida",
+                                    "data_conclusao": dt_exec.isoformat(),
                                 }
-                            ],
-                        )
+                                upsert_por_chave("metas_semanais", "id_meta", id_meta_raw, reg_meta)
 
-                        if concluir_chk:
-                            reg_meta = {
-                                "id_meta": id_meta_raw,
-                                "id_usuario": user["id_usuario"],
-                                "semana_inicio": str(row.get("semana_inicio", semana_atual)).strip(),
-                                "tipo_meta": tipo_meta,
-                                "id_concurso": limpar_id(row.get("id_concurso", user["id_concurso"])),
-                                "disciplina": disc_meta,
-                                "id_alvo": id_alvo if id_alvo else id_assunto_tempo,
-                                "titulo_meta": titulo_meta,
-                                "instrucao_ia": instr_meta,
-                                "tempo_previsto_min": int(prev_min),
-                                "status": "concluida",
-                                "data_conclusao": dt_exec.isoformat(),
-                            }
-                            upsert_por_chave("metas_semanais", "id_meta", id_meta_raw, reg_meta)
-
-                        if eh_questoes:
-                            pct_exec = (int(acertos_q) / int(total_q) * 100.0) if int(total_q) else 0.0
-                            st.success(f"{int(acertos_q)}/{int(total_q)} ({pct_exec:.1f}%) e {int(mins_exec)} min registrados em {disc_meta}!")
-                        else:
-                            st.success(f"{int(mins_exec)} min registrados em {disc_meta}!")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Erro ao registrar na meta: {exc}")
+                            if eh_questoes:
+                                pct_exec = (int(acertos_q) / int(total_q) * 100.0) if int(total_q) else 0.0
+                                st.success(f"{int(acertos_q)}/{int(total_q)} ({pct_exec:.1f}%) e {int(mins_exec)} min registrados em {disc_meta}!")
+                            else:
+                                st.success(f"{int(mins_exec)} min registrados em {disc_meta}!")
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Erro ao registrar na meta: {exc}")
 
 
 def _render_lista_checklist(
@@ -3795,8 +3787,7 @@ def aba_mentor_ia(user: dict):
             st.rerun()
         except Exception as exc:
             st.error(f"Erro ao conversar com o Gemini: {exc}")
-        except Exception as exc:
-            st.error(f"Erro ao conversar com o Gemini: {exc}")
+        
 
 
 def aba_admin():
