@@ -13,6 +13,10 @@ import plotly.graph_objects as go
 import streamlit as st
 from google import genai
 from google.oauth2.service_account import Credentials
+import json
+from typing import Literal
+from google.genai import types
+from pydantic import BaseModel, Field
 
 # ==============================================================================
 # 1. CONFIGURAÇÃO DA PÁGINA E VISUAL (MODERNO, LIMPO E ALTO CONTRASTE)
@@ -723,6 +727,176 @@ def chamar_gemini(prompt: str, tentativas_por_modelo: int = 3) -> str:
         ) from ultimo_erro
     raise RuntimeError(f"Falha ao consultar o Gemini: {ultimo_erro}") from ultimo_erro
 
+MAX_UPLOAD_DISC_BYTES = 10 * 1024 * 1024  # 10 MB
+
+CAT_ERRO_DISC = {
+    "conteudo": "Conteúdo técnico",
+    "espelho": "Aderência ao espelho",
+    "gramatica": "Gramática / Norma culta",
+    "coesao": "Coesão e coerência",
+    "estrutura": "Estrutura e clareza",
+}
+
+
+class ErroDiscursiva(BaseModel):
+    categoria: Literal["conteudo", "gramatica", "coesao", "estrutura", "espelho"]
+    trecho_aluno: str = Field(description="Trecho exato ou ponto omitido na resposta do aluno")
+    explicacao: str = Field(description="Por que é erro ou lacuna segundo o espelho")
+    sugestao_correcao: str = Field(description="Como deveria ter sido escrito")
+    impacto_pontos: float = Field(description="Estimativa de pontos descontados")
+    card_frente: str = Field(description="Pergunta curta para virar flashcard depois")
+    card_verso: str = Field(description="Resposta objetiva para virar flashcard depois")
+
+
+class CorrecaoDiscursiva(BaseModel):
+    nota_final: float = Field(description="Nota final atribuída respeitando nota_maxima")
+    resumo_geral: str = Field(description="Avaliação geral objetiva da resposta")
+    aderencia_espelho: str = Field(description="Comparação item a item com o espelho da banca")
+    erros: list[ErroDiscursiva] = Field(default_factory=list)
+
+
+def _chamar_gemini_multimodal(
+    contents,
+    config: types.GenerateContentConfig | None = None,
+    tentativas_por_modelo: int = 3,
+):
+    if "GEMINI_API_KEY" not in st.secrets or "GEMINI_MODEL" not in st.secrets:
+        raise RuntimeError(
+            "Configure GEMINI_API_KEY e GEMINI_MODEL em Settings → Secrets no Streamlit Cloud."
+        )
+
+    client = genai.Client(api_key=str(st.secrets["GEMINI_API_KEY"]).strip())
+    modelos = _modelos_gemini_configurados()
+    ultimo_erro = None
+    viu_indisponivel = False
+
+    for modelo in modelos:
+        for tentativa in range(tentativas_por_modelo):
+            try:
+                return client.models.generate_content(
+                    model=modelo,
+                    contents=contents,
+                    config=config,
+                )
+            except Exception as exc:
+                ultimo_erro = exc
+                msg = str(exc).upper()
+                codigo = getattr(exc, "code", None)
+
+                if codigo in (400, 401, 403) or any(
+                    k in msg for k in ("API_KEY_INVALID", "PERMISSION_DENIED", "UNAUTHENTICATED")
+                ):
+                    raise RuntimeError(f"Erro de configuração/permissão na API do Gemini: {exc}") from exc
+
+                if codigo == 404 or "NOT_FOUND" in msg:
+                    break
+
+                eh_transitorio = codigo in (429, 500, 502, 503, 504) or any(
+                    k in msg
+                    for k in (
+                        "UNAVAILABLE",
+                        "HIGH DEMAND",
+                        "OVERLOADED",
+                        "DEADLINE_EXCEEDED",
+                        "INTERNAL",
+                        "RESOURCE_EXHAUSTED",
+                    )
+                )
+                if eh_transitorio:
+                    viu_indisponivel = True
+                    if tentativa < tentativas_por_modelo - 1:
+                        espera = (1.5 * (2 ** tentativa)) + random.uniform(0.0, 0.5)
+                        time.sleep(espera)
+                        continue
+                    break
+
+                raise
+
+    if viu_indisponivel:
+        raise RuntimeError(
+            "O serviço do Gemini está temporariamente sobrecarregado (erro 503/indisponível). "
+            "Aguarde alguns segundos e tente novamente."
+        ) from ultimo_erro
+    raise RuntimeError(f"Falha ao consultar o Gemini: {ultimo_erro}") from ultimo_erro
+
+
+def transcrever_discursiva_ocr(file_bytes: bytes, mime_type: str) -> str:
+    prompt = (
+        "Transcreva fielmente o texto manuscrito deste arquivo em português.\n"
+        "REGRAS OBRIGATÓRIAS:\n"
+        "1. NÃO corrija ortografia, acentuação, pontuação ou gramática — preserve exatamente o que o aluno escreveu.\n"
+        "2. Preserve a divisão em parágrafos (e numeração de linhas, se houver).\n"
+        "3. Se houver trecho riscado/rasurado, ignore o riscado ou indique [rasura].\n"
+        "4. Se alguma palavra estiver ilegível, escreva [ilegível: palpite?].\n"
+        "5. Retorne apenas a transcrição, sem comentários extras."
+    )
+    resp = _chamar_gemini_multimodal(
+        contents=[
+            types.Part.from_bytes(data=file_bytes, mime_type=mime_type),
+            prompt,
+        ],
+        config=types.GenerateContentConfig(temperature=0.0),
+    )
+    return (resp.text or "").strip()
+
+
+def corrigir_discursiva_ia(
+    enunciado: str,
+    espelho_banca: str,
+    resposta_usuario: str,
+    nota_maxima: float,
+    disciplina: str = "",
+) -> CorrecaoDiscursiva:
+    prompt = (
+        f"Você é examinador rigoroso de prova discursiva de concurso público ({disciplina or 'geral'}).\n"
+        f"Avalie a resposta do aluno comparando diretamente com o enunciado e o espelho da banca.\n"
+        f"Nota máxima: {nota_maxima:.2f}.\n"
+        "Regras:\n"
+        "- A nota_final deve estar entre 0 e a nota máxima.\n"
+        "- Considere aderência técnica ao espelho (macroestrutura/conteúdo) e clareza, coesão e norma culta (microestrutura).\n"
+        "- Em 'erros', seja objetivo e conciso: liste cada erro ou omissão relevante com impacto_pontos realista "
+        "e card_frente / card_verso prontos para revisão espaçada.\n\n"
+        f"ENUNCIADO:\n{enunciado}\n\n"
+        f"ESPELHO DA BANCA:\n{espelho_banca}\n\n"
+        f"RESPOSTA DO ALUNO (transcrita e revisada):\n{resposta_usuario}"
+    )
+    resp = _chamar_gemini_multimodal(
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            temperature=0.1,
+            response_mime_type="application/json",
+            response_schema=CorrecaoDiscursiva,
+        ),
+    )
+    correcao = (
+        resp.parsed
+        if getattr(resp, "parsed", None) is not None
+        else CorrecaoDiscursiva.model_validate_json((resp.text or "").strip())
+    )
+    correcao.nota_final = round(max(0.0, min(float(nota_maxima), float(correcao.nota_final))), 2)
+    return correcao
+
+
+def para_float(val, padrao: float | None = None) -> float | None:
+    s = str(val or "").strip()
+    if not s:
+        return padrao
+    try:
+        return float(s.replace(",", "."))
+    except ValueError:
+        return padrao
+
+
+def parse_erros_json(raw: str) -> list[dict]:
+    s = str(raw or "").strip()
+    if not s:
+        return []
+    try:
+        data = json.loads(s)
+        return data if isinstance(data, list) else []
+    except (ValueError, TypeError):
+        return []
+
 # ==============================================================================
 # 4. TELA DE LOGIN
 # ==============================================================================
@@ -782,6 +956,397 @@ def tela_login():
 # ==============================================================================
 # 5. ABAS INTERNAS DO SISTEMA
 # ==============================================================================
+def _mime_upload(uploaded_file) -> str:
+    tipo = (getattr(uploaded_file, "type", "") or "").lower()
+    if tipo in ("application/pdf", "image/jpeg", "image/png"):
+        return tipo
+    nome = (getattr(uploaded_file, "name", "") or "").lower()
+    if nome.endswith(".pdf"):
+        return "application/pdf"
+    if nome.endswith(".png"):
+        return "image/png"
+    return "image/jpeg"
+
+
+def _render_expander_discursiva(
+    user: dict,
+    row_meta: pd.Series,
+    id_meta_raw: str,
+    key_suf: str,
+    disc_meta: str,
+    id_alvo: str,
+    titulo_meta: str,
+    instr_meta: str,
+    prev_min: int,
+    semana_atual: str,
+    ja_done: bool,
+    disc_existente: dict | None,
+    tempo_por_ref: dict[str, int],
+):
+    if not id_meta_raw:
+        st.warning("Esta linha está sem `id_meta` na planilha. Preencha um ID único para vincular a discursiva.")
+        return
+
+    novo_flag_key = f"disc_nova_tentativa_{key_suf}"
+    em_nova_tentativa = bool(st.session_state.get(novo_flag_key, False))
+    base = None if em_nova_tentativa else disc_existente
+
+    id_disc_atual = limpar_id(base.get("id_discursiva", "")) if base else ""
+    nota_fin_atual = para_float(base.get("nota_final", "")) if base else None
+    nota_max_atual = para_float(base.get("nota_maxima", ""), 30.0) if base else 30.0
+    if not nota_max_atual or nota_max_atual <= 0:
+        nota_max_atual = 30.0
+    espelho_atual = str(base.get("espelho_banca", "")).strip() if base else ""
+    ja_corrigida = bool(base and nota_fin_atual is not None and espelho_atual)
+    tempo_ja_lancado = int(tempo_por_ref.get(id_disc_atual, 0)) if id_disc_atual else 0
+
+    if base:
+        status_badge = (
+            f"✅ Corrigida — Nota: **{nota_fin_atual:.1f} / {nota_max_atual:.1f}** "
+            f"({nota_fin_atual / nota_max_atual * 100:.1f}%)"
+            if ja_corrigida
+            else "📝 Rascunho salvo — aguardando espelho da banca e correção"
+        )
+        st.caption(f"Registro vinculado: `{id_disc_atual}` · {status_badge}")
+
+    if ja_corrigida and base:
+        erros_lista = parse_erros_json(base.get("erros_ia_json", ""))
+        fb_txt = str(base.get("feedback_ia", "")).strip()
+        if fb_txt:
+            st.markdown(f"**Feedback da IA:**\n\n{fb_txt}")
+        if erros_lista:
+            st.markdown(f"**Pontos de melhoria identificados ({len(erros_lista)}):**")
+            for idx_e, err in enumerate(erros_lista, start=1):
+                cat_lbl = CAT_ERRO_DISC.get(str(err.get("categoria", "")).lower(), str(err.get("categoria", "Outro")))
+                imp = para_float(err.get("impacto_pontos", 0), 0.0) or 0.0
+                st.markdown(
+                    f"- **{idx_e}. [{cat_lbl}]** (−{imp:.1f} pts) — {err.get('explicacao', '')}  \n"
+                    f"  *Trecho/omissão:* {err.get('trecho_aluno', '—')}  \n"
+                    f"  *Sugestão:* {err.get('sugestao_correcao', '—')}"
+                )
+            if st.button(
+                "🧠 Enviar erros para Revisão Ativa (flashcards)",
+                key=f"btn_disc_cards_{key_suf}_{id_disc_atual}",
+                width="stretch",
+            ):
+                try:
+                    df_fc = ler_aba("flashcards")
+                    existentes = set()
+                    if not df_fc.empty and "id_usuario" in df_fc.columns:
+                        df_fc_u = df_fc[
+                            (df_fc["id_usuario"].apply(limpar_cpf) == user["id_usuario"])
+                            & (col_series(df_fc, "origem").str.lower() == "erro_discursiva")
+                        ]
+                        existentes = set(col_series(df_fc_u, "frente").str.lower())
+
+                    novos_cards = []
+                    agora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    hoje_iso = date.today().isoformat()
+                    for err in erros_lista:
+                        frente_c = str(err.get("card_frente", "")).strip()
+                        verso_c = str(err.get("card_verso", "")).strip()
+                        if not frente_c or not verso_c or frente_c.lower() in existentes:
+                            continue
+                        existentes.add(frente_c.lower())
+                        novos_cards.append(
+                            {
+                                "id_card": novo_id("CRD"),
+                                "id_usuario": user["id_usuario"],
+                                "id_concurso": user["id_concurso"],
+                                "disciplina": disc_meta,
+                                "id_assunto": id_alvo,
+                                "origem": "erro_discursiva",
+                                "frente": frente_c,
+                                "verso": verso_c,
+                                "nivel_dominio": 0,
+                                "repeticoes": 0,
+                                "data_proxima_revisao": hoje_iso,
+                                "criado_em": agora,
+                            }
+                        )
+                    if not novos_cards:
+                        st.info("Todos os erros desta discursiva já estão nos seus flashcards (ou sem frente/verso).")
+                    else:
+                        anexar_linhas("flashcards", novos_cards)
+                        st.success(f"{len(novos_cards)} erro(s) enviado(s) para a aba Revisão Ativa!")
+                except Exception as exc:
+                    st.error(f"Erro ao criar flashcards: {exc}")
+
+        c_nt1, c_nt2 = st.columns([2, 1])
+        c_nt1.caption("Quer reavaliar ou editar o texto/espelho abaixo? Use os campos em seguida.")
+        if c_nt2.button("🆕 Nova tentativa", key=f"btn_disc_nova_{key_suf}", width="stretch"):
+            st.session_state[novo_flag_key] = True
+            for suf in ("enunc", "resp", "espelho", "nmax", "sim", "min", "dt", "loaded_id"):
+                st.session_state.pop(f"disc_{suf}_{key_suf}", None)
+            st.rerun()
+        st.divider()
+    elif em_nova_tentativa and disc_existente:
+        if st.button("↩️ Voltar para a tentativa salva", key=f"btn_disc_voltar_{key_suf}"):
+            st.session_state[novo_flag_key] = False
+            for suf in ("enunc", "resp", "espelho", "nmax", "sim", "min", "dt", "loaded_id"):
+                st.session_state.pop(f"disc_{suf}_{key_suf}", None)
+            st.rerun()
+
+    k_dt = f"disc_dt_{key_suf}"
+    k_min = f"disc_min_{key_suf}"
+    k_sim = f"disc_sim_{key_suf}"
+    k_enunc = f"disc_enunc_{key_suf}"
+    k_resp = f"disc_resp_{key_suf}"
+    k_espelho = f"disc_espelho_{key_suf}"
+    k_nmax = f"disc_nmax_{key_suf}"
+    k_ver = f"disc_loaded_id_{key_suf}"
+
+    marcador_atual = f"{id_disc_atual or 'NEW'}_{int(em_nova_tentativa)}"
+    if st.session_state.get(k_ver) != marcador_atual:
+        st.session_state[k_dt] = parse_data(base.get("data_execucao", "")) if base else date.today()
+        if st.session_state[k_dt] is None:
+            st.session_state[k_dt] = date.today()
+        st.session_state[k_min] = clamp_int(
+            para_int(base.get("tempo_min", prev_min), prev_min) if base else prev_min,
+            0,
+            720,
+        )
+        st.session_state[k_sim] = str(base.get("id_simulado", "")).strip() if base else ""
+        st.session_state[k_enunc] = str(base.get("enunciado", "")).strip() if base else ""
+        st.session_state[k_resp] = str(base.get("resposta_usuario", "")).strip() if base else ""
+        st.session_state[k_espelho] = espelho_atual
+        st.session_state[k_nmax] = float(nota_max_atual)
+        st.session_state[k_ver] = marcador_atual
+
+    st.markdown("**1. Manuscrito (OCR), proposta e revisão do texto**")
+    c1, c2, c3 = st.columns([1.2, 1, 1.3])
+    dt_exec = c1.date_input("Data", key=k_dt)
+    mins_exec = c2.number_input("Tempo gasto (min)", min_value=0, max_value=720, step=5, key=k_min)
+    id_sim_in = c3.text_input("ID Simulado (opcional)", placeholder="Deixe vazio se for avulsa/TEC", key=k_sim)
+
+    enunciado_in = st.text_area(
+        "Enunciado / Proposta do TEC",
+        height=100,
+        placeholder="Cole aqui o enunciado da questão discursiva...",
+        key=k_enunc,
+    )
+
+    arq_up = st.file_uploader(
+        "Upload da folha escaneada (PDF ou foto JPG/PNG — máx. 10 MB)",
+        type=["pdf", "jpg", "jpeg", "png"],
+        key=f"up_disc_{key_suf}_{marcador_atual}",
+    )
+    if arq_up is not None:
+        if arq_up.size > MAX_UPLOAD_DISC_BYTES:
+            st.error("Arquivo maior que 10 MB. Reduza a resolução ou envie em JPG/PDF mais leve.")
+        elif st.button(
+            "🔎 Transcrever arquivo (OCR com Gemini)",
+            key=f"btn_ocr_{key_suf}_{marcador_atual}",
+            width="stretch",
+        ):
+            try:
+                with st.spinner("Lendo o manuscrito (preservando grafia original)..."):
+                    texto_ocr = transcrever_discursiva_ocr(
+                        arq_up.getvalue(),
+                        _mime_upload(arq_up),
+                    )
+                if not texto_ocr:
+                    st.warning("O OCR retornou texto vazio. Tente uma imagem/PDF mais nítido.")
+                else:
+                    st.session_state[k_resp] = texto_ocr
+                    st.toast("Transcrição concluída! Confira com a folha e ajuste se precisar.")
+                    st.rerun()
+            except Exception as exc:
+                st.error(f"Erro no OCR: {exc}")
+
+    resp_in = st.text_area(
+        "Texto transcrito (revise e corrija eventuais erros do OCR antes de salvar/corrigir)",
+        height=220,
+        placeholder="Suba o PDF/foto acima para transcrever, ou cole/digite sua resposta aqui...",
+        key=k_resp,
+    )
+
+    label_tempo_chk = (
+        f"Registrar tempo adicional em evolucao_tempo (já há {tempo_ja_lancado} min vinculados)"
+        if tempo_ja_lancado > 0
+        else "Registrar tempo em evolucao_tempo"
+    )
+    reg_tempo_chk = st.checkbox(
+        label_tempo_chk,
+        value=(tempo_ja_lancado == 0),
+        key=f"disc_chk_tempo_{key_suf}_{marcador_atual}",
+    )
+
+    if st.button(
+        "💾 Salvar proposta / rascunho",
+        key=f"btn_save_draft_{key_suf}_{marcador_atual}",
+        width="stretch",
+    ):
+        if not resp_in.strip():
+            st.warning("Transcreva ou digite a sua resposta antes de salvar o rascunho.")
+        else:
+            try:
+                id_d = id_disc_atual or novo_id("DSC")
+                reg_disc = {
+                    "id_discursiva": id_d,
+                    "data_execucao": dt_exec.isoformat(),
+                    "id_usuario": user["id_usuario"],
+                    "id_concurso": user["id_concurso"],
+                    "disciplina": disc_meta,
+                    "id_assunto": id_alvo,
+                    "id_simulado": limpar_id(id_sim_in),
+                    "id_meta": id_meta_raw,
+                    "enunciado": enunciado_in.strip(),
+                    "espelho_banca": str(base.get("espelho_banca", "")).strip() if base else "",
+                    "resposta_usuario": resp_in.strip(),
+                    "nota_final": (round(nota_fin_atual, 2) if nota_fin_atual is not None else ""),
+                    "nota_maxima": (
+                        round(nota_max_atual, 2)
+                        if (base and nota_fin_atual is not None)
+                        else round(float(st.session_state[k_nmax]), 2)
+                    ),
+                    "erros_ia_json": str(base.get("erros_ia_json", "")).strip() if base else "",
+                    "feedback_ia": str(base.get("feedback_ia", "")).strip() if base else "",
+                    "tempo_min": int(mins_exec),
+                }
+                upsert_por_chave("evolucao_discursivas", "id_discursiva", id_d, reg_disc)
+
+                if reg_tempo_chk and int(mins_exec) > 0:
+                    anexar_linhas(
+                        "evolucao_tempo",
+                        [
+                            {
+                                "id_tempo": novo_id("TMP"),
+                                "data_execucao": dt_exec.isoformat(),
+                                "id_usuario": user["id_usuario"],
+                                "id_concurso": user["id_concurso"],
+                                "disciplina": disc_meta,
+                                "id_assunto": id_alvo,
+                                "tipo_atividade": "discursiva",
+                                "tempo_min": int(mins_exec),
+                                "id_meta": id_meta_raw,
+                                "id_referencia": id_d,
+                            }
+                        ],
+                    )
+                st.session_state[novo_flag_key] = False
+                st.success(f"Rascunho `{id_d}` salvo! Quando estiver com o espelho, conclua a etapa 2 abaixo.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Erro ao salvar rascunho: {exc}")
+
+    st.divider()
+    st.markdown("**2. Espelho da banca (TEC) e correção por IA**")
+    cn1, cn2 = st.columns([1, 2])
+    nota_max_in = cn1.number_input(
+        "Nota máxima da questão",
+        min_value=1.0,
+        max_value=200.0,
+        step=1.0,
+        key=k_nmax,
+    )
+    concluir_chk = cn2.checkbox(
+        "Marcar meta como concluída ao corrigir",
+        value=not ja_done,
+        key=f"disc_chk_done_{key_suf}_{marcador_atual}",
+    )
+    espelho_in = st.text_area(
+        "Espelho / padrão de resposta da banca",
+        height=160,
+        placeholder="Cole aqui o espelho de correção disponibilizado no TEC Concursos...",
+        key=k_espelho,
+    )
+
+    if st.button(
+        "✨ Corrigir com IA, atribuir nota e salvar",
+        type="primary",
+        key=f"btn_corrigir_{key_suf}_{marcador_atual}",
+        width="stretch",
+    ):
+        if not enunciado_in.strip():
+            st.warning("Preencha o enunciado na etapa 1 antes de corrigir.")
+        elif not resp_in.strip():
+            st.warning("Transcreva ou digite a resposta do aluno antes de corrigir.")
+        elif not espelho_in.strip():
+            st.warning("Cole o espelho da banca antes de corrigir.")
+        else:
+            try:
+                with st.spinner("Corrigindo resposta com base no espelho da banca..."):
+                    corr = corrigir_discursiva_ia(
+                        enunciado=enunciado_in.strip(),
+                        espelho_banca=espelho_in.strip(),
+                        resposta_usuario=resp_in.strip(),
+                        nota_maxima=float(nota_max_in),
+                        disciplina=disc_meta,
+                    )
+
+                id_d = id_disc_atual or novo_id("DSC")
+                erros_dicts = [e.model_dump() for e in corr.erros]
+                erros_json_str = json.dumps(erros_dicts, ensure_ascii=False)
+                feedback_txt = f"{corr.resumo_geral}\n\nAderência ao espelho:\n{corr.aderencia_espelho}".strip()
+
+                reg_disc = {
+                    "id_discursiva": id_d,
+                    "data_execucao": dt_exec.isoformat(),
+                    "id_usuario": user["id_usuario"],
+                    "id_concurso": user["id_concurso"],
+                    "disciplina": disc_meta,
+                    "id_assunto": id_alvo,
+                    "id_simulado": limpar_id(id_sim_in),
+                    "id_meta": id_meta_raw,
+                    "enunciado": enunciado_in.strip(),
+                    "espelho_banca": espelho_in.strip(),
+                    "resposta_usuario": resp_in.strip(),
+                    "nota_final": round(float(corr.nota_final), 2),
+                    "nota_maxima": round(float(nota_max_in), 2),
+                    "erros_ia_json": erros_json_str,
+                    "feedback_ia": feedback_txt,
+                    "tempo_min": int(mins_exec),
+                }
+                upsert_por_chave("evolucao_discursivas", "id_discursiva", id_d, reg_disc)
+
+                if reg_tempo_chk and int(mins_exec) > 0:
+                    anexar_linhas(
+                        "evolucao_tempo",
+                        [
+                            {
+                                "id_tempo": novo_id("TMP"),
+                                "data_execucao": dt_exec.isoformat(),
+                                "id_usuario": user["id_usuario"],
+                                "id_concurso": user["id_concurso"],
+                                "disciplina": disc_meta,
+                                "id_assunto": id_alvo,
+                                "tipo_atividade": "discursiva",
+                                "tempo_min": int(mins_exec),
+                                "id_meta": id_meta_raw,
+                                "id_referencia": id_d,
+                            }
+                        ],
+                    )
+
+                if concluir_chk:
+                    upsert_por_chave(
+                        "metas_semanais",
+                        "id_meta",
+                        id_meta_raw,
+                        {
+                            "id_meta": id_meta_raw,
+                            "id_usuario": user["id_usuario"],
+                            "semana_inicio": str(row_meta.get("semana_inicio", semana_atual)).strip(),
+                            "tipo_meta": str(row_meta.get("tipo_meta", "discursiva")).strip() or "discursiva",
+                            "id_concurso": limpar_id(row_meta.get("id_concurso", user["id_concurso"])),
+                            "disciplina": disc_meta,
+                            "id_alvo": id_alvo,
+                            "titulo_meta": titulo_meta,
+                            "instrucao_ia": instr_meta,
+                            "tempo_previsto_min": int(prev_min),
+                            "status": "concluida",
+                            "data_conclusao": dt_exec.isoformat(),
+                        },
+                    )
+
+                st.session_state[novo_flag_key] = False
+                pct_nota = (float(corr.nota_final) / float(nota_max_in)) * 100.0
+                st.success(f"Correção concluída! Nota: {corr.nota_final:.1f}/{nota_max_in:.1f} ({pct_nota:.1f}%).")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Erro ao corrigir discursiva: {exc}")
+
 def aba_metas(user: dict):
     st.subheader("Metas da Semana")
     semana_atual = segunda_da_semana()
@@ -936,12 +1501,37 @@ def aba_metas(user: dict):
 
     df_tempo = ler_aba("evolucao_tempo")
     tempo_por_meta: dict[str, int] = {}
+    tempo_por_ref: dict[str, int] = {}
     if not df_tempo.empty and "id_usuario" in df_tempo.columns and "id_meta" in df_tempo.columns:
         df_t_u = df_tempo[df_tempo["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
         if not df_t_u.empty:
             df_t_u["_m"] = df_t_u["id_meta"].apply(limpar_id)
             df_t_u["_min"] = col_series(df_t_u, "tempo_min").apply(lambda v: para_int(v, 0))
             tempo_por_meta = df_t_u[df_t_u["_m"] != ""].groupby("_m")["_min"].sum().to_dict()
+            df_t_u["_ref"] = col_series(df_t_u, "id_referencia").apply(limpar_id)
+            tempo_por_ref = df_t_u[df_t_u["_ref"] != ""].groupby("_ref")["_min"].sum().to_dict()
+
+    # Histórico de discursivas vinculadas por id_meta (último registro vence)
+    df_discursivas = ler_aba("evolucao_discursivas")
+    disc_por_meta: dict[str, dict] = {}
+    if not df_discursivas.empty and "id_usuario" in df_discursivas.columns:
+        df_d_u = df_discursivas[df_discursivas["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
+        for _, rd in df_d_u.iterrows():
+            m_id = limpar_id(rd.get("id_meta", ""))
+            if not m_id:
+                continue
+            nf = para_float(rd.get("nota_final", ""))
+            nm = para_float(rd.get("nota_maxima", ""))
+            esp = str(rd.get("espelho_banca", "")).strip()
+            corrigida = bool(nf is not None and nm is not None and nm > 0 and esp)
+            disc_por_meta[m_id] = {
+                "row": {col: str(rd.get(col, "")).strip() for col in df_discursivas.columns},
+                "corrigida": corrigida,
+                "nota_final": nf or 0.0,
+                "nota_maxima": nm or 0.0,
+                "pct": (nf / nm * 100.0) if corrigida else 0.0,
+            }
+
 
     # Histórico de questões do usuário (resumo por meta + pendentes de revisão por caderno)
     df_questoes = ler_aba("evolucao_questoes")
@@ -972,6 +1562,7 @@ def aba_metas(user: dict):
         tipo_meta = str(row.get("tipo_meta", "estudo")).strip() or "estudo"
         tipo_low = tipo_meta.lower()
         eh_questoes = tipo_low == "questoes"
+        eh_discursiva = tipo_low == "discursiva"
         disc_meta = str(row.get("disciplina", "")).strip()
         id_alvo = limpar_id(row.get("id_alvo", ""))
         titulo_meta = str(row.get("titulo_meta", "")).strip()
@@ -1011,6 +1602,14 @@ def aba_metas(user: dict):
             if tot_m > 0:
                 info_q = f" · Questões: {ac_m}/{tot_m} ({ac_m / tot_m * 100:.1f}%)"
 
+        info_disc = ""
+        if eh_discursiva and id_meta_raw and id_meta_raw in disc_por_meta:
+            di = disc_por_meta[id_meta_raw]
+            if di["corrigida"]:
+                info_disc = f" · Nota: {di['nota_final']:.1f}/{di['nota_maxima']:.1f} ({di['pct']:.1f}%)"
+            else:
+                info_disc = " · Rascunho salvo (aguardando espelho)"
+
         badge_cls = "badge-meta badge-done" if ja_done else "badge-meta"
         card_cls = "meta-card done" if ja_done else "meta-card"
         status_txt = "CONCLUÍDA" if ja_done else "PENDENTE"
@@ -1025,17 +1624,45 @@ def aba_metas(user: dict):
             f"</div>"
             f"{sub_instr}"
             f"{link_html}"
-            f'<div class="kpi-sub">⏱ Previsto: {fmt_horas(prev_min)} · Registrado: {fmt_horas(feito_min)}{info_q}{info_conc}</div>'
+            f'<div class="kpi-sub">⏱ Previsto: {fmt_horas(prev_min)} · Registrado: {fmt_horas(feito_min)}{info_q}{info_disc}{info_conc}</div>'
             f"</div>",
             unsafe_allow_html=True,
         )
 
-        if eh_questoes:
-            label_exp = "📝 Registrar questões e tempo nesta meta" if not ja_done else "➕ Registrar nova bateria / revisão"
-        else:
-            label_exp = "⏱ Registrar tempo nesta meta" if not ja_done else "➕ Registrar tempo adicional"
+        if eh_discursiva:
+          di_lbl = disc_por_meta.get(id_meta_raw)
+          if di_lbl and di_lbl["corrigida"]:
+              label_exp = f"📊 Ver correção ({di_lbl['nota_final']:.1f}/{di_lbl['nota_maxima']:.1f}) ou revisar"
+          elif di_lbl:
+              label_exp = "📝 Continuar rascunho / colar espelho e corrigir"
+          else:
+              label_exp = "✍️ Subir PDF/foto (OCR), revisar e corrigir discursiva"
+      elif eh_questoes:
+          label_exp = "📝 Registrar questões e tempo nesta meta" if not ja_done else "➕ Registrar nova bateria / revisão"
+      else:
+          label_exp = "⏱ Registrar tempo nesta meta" if not ja_done else "➕ Registrar tempo adicional"
 
-        with st.expander(label_exp):
+      with st.expander(label_exp):
+          if eh_discursiva:
+              di_obj = disc_por_meta.get(id_meta_raw)
+              _render_expander_discursiva(
+                  user=user,
+                  row_meta=row,
+                  id_meta_raw=id_meta_raw,
+                  key_suf=key_suf,
+                  disc_meta=disc_meta,
+                  id_alvo=id_alvo,
+                  titulo_meta=titulo_meta,
+                  instr_meta=instr_meta,
+                  prev_min=prev_min,
+                  semana_atual=semana_atual,
+                  ja_done=ja_done,
+                  disc_existente=(di_obj["row"] if di_obj else None),
+                  tempo_por_ref=tempo_por_ref,
+              )
+          else:
+              # ... mantenha exatamente o `with st.form(key=f"form_reg_meta_{key_suf}", clear_on_submit=True):`
+              # e o `if salvar_exec:` que já existem, apenas recuados 4 espaços dentro deste `else:`
             with st.form(key=f"form_reg_meta_{key_suf}", clear_on_submit=True):
                 c1, c2, c3 = st.columns([1.2, 1, 1.4])
                 dt_exec = c1.date_input("Data", value=date.today(), key=f"dt_{key_suf}")
@@ -1910,6 +2537,196 @@ def _layout_grafico(fig: go.Figure, altura: int = 320, titulo_y: str = "") -> go
     )
     return fig
 
+def _render_painel_discursivas(user: dict, periodo: str, dt_corte: pd.Timestamp | None):
+    st.markdown("#### Indicador de Discursivas")
+    df_disc_ev = ler_aba("evolucao_discursivas")
+    if df_disc_ev.empty or "id_usuario" not in df_disc_ev.columns:
+        st.info("Quando você salvar e corrigir discursivas pela aba **Metas**, o painel exclusivo delas aparecerá aqui.")
+        return
+
+    df_d_all = df_disc_ev[df_disc_ev["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
+    if df_d_all.empty:
+        st.info("Você ainda não registrou nenhuma discursiva.")
+        return
+
+    df_d_all["data_dt"] = parse_datas_series(col_series(df_d_all, "data_execucao"))
+    df_d_all["nota_num"] = pd.to_numeric(
+        col_series(df_d_all, "nota_final").str.replace(",", ".", regex=False),
+        errors="coerce",
+    )
+    df_d_all["max_num"] = pd.to_numeric(
+        col_series(df_d_all, "nota_maxima").str.replace(",", ".", regex=False),
+        errors="coerce",
+    )
+    df_d_all["tempo_num"] = pd.to_numeric(
+        col_series(df_d_all, "tempo_min").str.replace(",", ".", regex=False),
+        errors="coerce",
+    ).fillna(0.0)
+    df_d_all["disciplina_limpa"] = col_series(df_d_all, "disciplina").replace("", "Sem disciplina")
+    df_d_all["corrigida"] = df_d_all["nota_num"].notna() & (df_d_all["max_num"] > 0)
+    df_d_all["pct_nota"] = df_d_all.apply(
+        lambda r: (r["nota_num"] / r["max_num"] * 100.0) if r["corrigida"] else None,
+        axis=1,
+    )
+
+    df_d = df_d_all[df_d_all["data_dt"] >= dt_corte].copy() if dt_corte is not None else df_d_all.copy()
+    if df_d.empty:
+        st.info(f"Nenhuma discursiva registrada em **{periodo}**. Selecione **Tudo** acima para ver o histórico.")
+        return
+
+    df_corr = df_d[df_d["corrigida"]].sort_values("data_dt").copy()
+    qtd_corr = len(df_corr)
+    qtd_pend = int((~df_d["corrigida"]).sum())
+    tempos_validos = df_d[df_d["tempo_num"] > 0]["tempo_num"]
+    tempo_medio = float(tempos_validos.mean()) if not tempos_validos.empty else 0.0
+
+    d1, d2, d3, d4 = st.columns(4)
+    if qtd_corr > 0:
+        media_norm = float(df_corr["pct_nota"].mean())
+        soma_n = float(df_corr["nota_num"].sum())
+        soma_m = float(df_corr["max_num"].sum())
+        media_pond = (soma_n / soma_m * 100.0) if soma_m > 0 else 0.0
+        ultima = df_corr.iloc[-1]
+        ult_txt = f"{ultima['nota_num']:.1f}/{ultima['max_num']:.1f}"
+        if qtd_corr >= 2:
+            ant_media = float(df_corr.iloc[:-1]["pct_nota"].mean())
+            delta_pp = float(ultima["pct_nota"]) - ant_media
+            sinal = "+" if delta_pp >= 0 else ""
+            ult_sub = f"{ultima['pct_nota']:.1f}% ({sinal}{delta_pp:.1f} p.p. vs. média ant.)"
+        else:
+            ult_sub = f"{ultima['pct_nota']:.1f}% · {ultima['disciplina_limpa']}"
+        with d1:
+            render_card("Aproveitamento médio", f"{media_norm:.1f}%", f"Ponderado: {media_pond:.1f}% ({qtd_corr} prova(s))")
+        with d2:
+            render_card("Última nota", ult_txt, ult_sub)
+    else:
+        with d1:
+            render_card("Aproveitamento médio", "—", "Sem discursivas corrigidas")
+        with d2:
+            render_card("Última nota", "—", "Cole o espelho na aba Metas")
+
+    with d3:
+        render_card("Corrigidas / Pendentes", f"{qtd_corr} / {qtd_pend}", "Pendentes aguardam espelho")
+    with d4:
+        render_card(
+            "Tempo médio / redação",
+            fmt_horas(tempo_medio) if tempo_medio > 0 else "—",
+            "Ritmo para treino de prova",
+        )
+
+    if qtd_corr == 0:
+        st.info("Você já tem rascunho(s) salvo(s) neste período. Assim que corrigir com o espelho, os gráficos serão gerados.")
+        return
+
+    g1, g2 = st.columns([1.25, 1])
+
+    with g1:
+        st.markdown("##### Evolução da nota normalizada (%)")
+        df_plot = df_corr.reset_index(drop=True)
+        labels_x = [
+            f"{i + 1}ª ({dt.strftime('%d/%m') if pd.notna(dt) else '—'})"
+            for i, dt in enumerate(df_plot["data_dt"])
+        ]
+        hover_txt = [
+            f"<b>{r['disciplina_limpa']}</b><br>"
+            f"Data: {r['data_dt'].strftime('%d/%m/%Y') if pd.notna(r['data_dt']) else '—'}<br>"
+            f"Nota: {r['nota_num']:.1f}/{r['max_num']:.1f} ({r['pct_nota']:.1f}%)"
+            for _, r in df_plot.iterrows()
+        ]
+        fig_d = go.Figure(
+            go.Scatter(
+                x=labels_x,
+                y=df_plot["pct_nota"],
+                mode="lines+markers+text",
+                line=dict(color="#a78bfa", width=3),
+                marker=dict(size=9, color="#a78bfa"),
+                text=[f"{v:.0f}%" for v in df_plot["pct_nota"]],
+                textposition="top center",
+                hovertext=hover_txt,
+                hovertemplate="%{hovertext}<extra></extra>",
+            )
+        )
+        fig_d.add_hline(y=80, line_dash="dash", line_color="rgba(16, 185, 129, 0.7)", annotation_text="Meta 80%")
+        fig_d.add_hline(y=60, line_dash="dot", line_color="rgba(244, 63, 94, 0.6)", annotation_text="Corte 60%")
+        _layout_grafico(fig_d, altura=300, titulo_y="% da nota máxima")
+        fig_d.update_yaxes(range=[0, 108], ticksuffix="%")
+        st.plotly_chart(fig_d, width="stretch")
+
+    with g2:
+        st.markdown("##### Onde você perde mais pontos")
+        perdas_por_cat: dict[str, dict[str, float]] = {}
+        for _, r in df_corr.iterrows():
+            max_r = float(r["max_num"])
+            for err in parse_erros_json(r.get("erros_ia_json", "")):
+                cat = str(err.get("categoria", "")).strip().lower()
+                if cat not in CAT_ERRO_DISC:
+                    cat = "conteudo"
+                imp = max(0.0, para_float(err.get("impacto_pontos", 0), 0.0) or 0.0)
+                slot = perdas_por_cat.setdefault(cat, {"pct_sum": 0.0, "qtd": 0.0})
+                slot["pct_sum"] += (imp / max_r * 100.0) if max_r > 0 else 0.0
+                slot["qtd"] += 1.0
+
+        if not perdas_por_cat:
+            st.info("Nenhum erro categorizado registrado nas correções deste período.")
+        else:
+            df_err = pd.DataFrame(
+                [
+                    {
+                        "categoria": CAT_ERRO_DISC[k],
+                        "pp_medio": v["pct_sum"] / qtd_corr,
+                        "qtd": int(v["qtd"]),
+                    }
+                    for k, v in perdas_por_cat.items()
+                ]
+            ).sort_values("pp_medio", ascending=True)
+            fig_err = go.Figure(
+                go.Bar(
+                    x=df_err["pp_medio"],
+                    y=df_err["categoria"],
+                    orientation="h",
+                    marker=dict(color="#f43f5e"),
+                    text=[f"{p:.1f} p.p. ({q}×)" for p, q in zip(df_err["pp_medio"], df_err["qtd"])],
+                    textposition="outside",
+                    cliponaxis=False,
+                    hovertemplate="<b>%{y}</b><br>Impacto médio estimado: %{x:.1f} p.p./redação<extra></extra>",
+                )
+            )
+            _layout_grafico(fig_err, altura=300, titulo_y="")
+            fig_err.update_xaxes(
+                range=[0, max(float(df_err["pp_medio"].max()) * 1.5, 5.0)],
+                ticksuffix=" p.p.",
+            )
+            st.plotly_chart(fig_err, width="stretch")
+
+    linhas_disc = []
+    for disc_nome, grp in df_corr.groupby("disciplina_limpa"):
+        cont_cat: dict[str, float] = {}
+        for _, r in grp.iterrows():
+            max_r = float(r["max_num"])
+            for err in parse_erros_json(r.get("erros_ia_json", "")):
+                c = str(err.get("categoria", "")).strip().lower()
+                if c not in CAT_ERRO_DISC:
+                    c = "conteudo"
+                imp = max(0.0, para_float(err.get("impacto_pontos", 0), 0.0) or 0.0)
+                cont_cat[c] = cont_cat.get(c, 0.0) + ((imp / max_r * 100.0) if max_r > 0 else 0.0)
+        maior_perda = CAT_ERRO_DISC[max(cont_cat, key=cont_cat.get)] if cont_cat else "—"
+        t_vals = grp[grp["tempo_num"] > 0]["tempo_num"]
+        linhas_disc.append(
+            {
+                "Disciplina": disc_nome,
+                "Corrigidas": len(grp),
+                "Média (%)": round(float(grp["pct_nota"].mean()), 1),
+                "Tempo médio": fmt_horas(float(t_vals.mean())) if not t_vals.empty else "—",
+                "Principal perda": maior_perda,
+            }
+        )
+    if linhas_disc:
+        st.caption("Resumo por disciplina (impacto estimado com base nas correções da IA):")
+        st.dataframe(
+            pd.DataFrame(linhas_disc).sort_values("Média (%)", ascending=True),
+            width="stretch",
+            hide_index=True,
+        )
 
 def aba_desempenho(user: dict):
     st.subheader("Desempenho de Estudos")
@@ -2235,6 +3052,9 @@ def aba_desempenho(user: dict):
                 ticksuffix="h",
             )
             st.plotly_chart(fig_menos, width="stretch")
+
+    st.divider()
+    _render_painel_discursivas(user, periodo, dt_corte)
 
 
 def aba_mentor_ia(user: dict):
