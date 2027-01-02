@@ -2435,6 +2435,222 @@ def _seletor_disc_assunto(
     )
     return disc_sel, id_assunto_sel
 
+def aba_discursivas(user: dict):
+    st.subheader("Discursivas")
+    st.caption(
+        "Escolha uma questão já feita para ler sua resposta, o espelho da banca, "
+        "a correção e as recomendações."
+    )
+
+    df_disc_ev = ler_aba("evolucao_discursivas")
+    if df_disc_ev.empty or "id_usuario" not in df_disc_ev.columns:
+        st.info("Você ainda não tem discursivas registradas. Elas aparecerão aqui automaticamente.")
+        return
+
+    df_u = df_disc_ev[df_disc_ev["id_usuario"].apply(limpar_cpf) == user["id_usuario"]].copy()
+    if df_u.empty:
+        st.info("Nenhuma discursiva encontrada para o seu usuário.")
+        return
+
+    # Padronização das colunas
+    df_u["_id"] = col_series(df_u, "id_discursiva").apply(limpar_id)
+    df_u["_dt"] = parse_datas_series(col_series(df_u, "data_execucao"))
+    df_u["_disc"] = col_series(df_u, "disciplina").replace("", "Sem disciplina")
+    df_u["_assunto"] = col_series(df_u, "id_assunto").apply(limpar_id)
+    df_u["_sim"] = col_series(df_u, "id_simulado").apply(limpar_id)
+    df_u["_enunc"] = col_series(df_u, "enunciado")
+    df_u["_resp"] = col_series(df_u, "resposta_usuario")
+    df_u["_espelho"] = col_series(df_u, "espelho_banca")
+    df_u["_fb"] = col_series(df_u, "feedback_ia")
+    df_u["_erros_raw"] = col_series(df_u, "erros_ia_json")
+    df_u["_nota"] = pd.to_numeric(
+        col_series(df_u, "nota_final").str.replace(",", ".", regex=False),
+        errors="coerce",
+    )
+    df_u["_max"] = pd.to_numeric(
+        col_series(df_u, "nota_maxima").str.replace(",", ".", regex=False),
+        errors="coerce",
+    )
+    df_u["_tempo"] = pd.to_numeric(
+        col_series(df_u, "tempo_min").str.replace(",", ".", regex=False),
+        errors="coerce",
+    ).fillna(0.0)
+    df_u["_corrigida"] = (
+        df_u["_nota"].notna() & (df_u["_max"] > 0) & (df_u["_espelho"] != "")
+    )
+    df_u["_pct"] = df_u.apply(
+        lambda r: (r["_nota"] / r["_max"] * 100.0) if r["_corrigida"] else None,
+        axis=1,
+    )
+    df_u = df_u.sort_values(["_dt", "_id"], ascending=[False, False]).reset_index(drop=True)
+
+    # Link opcional para o caderno no TEC (se id_assunto estiver cadastrado)
+    mapa_links: dict[str, str] = {}
+    df_cad = ler_aba("caderno_questoes")
+    if not df_cad.empty and "id_caderno" in df_cad.columns:
+        df_cad_filt = df_cad
+        if "id_concurso" in df_cad.columns:
+            df_cad_filt = df_cad[
+                df_cad["id_concurso"].apply(limpar_id) == limpar_id(user["id_concurso"])
+            ]
+        for _, rc in df_cad_filt.iterrows():
+            cid = limpar_id(rc.get("id_caderno", ""))
+            lnk = url_segura(str(rc.get("link_tec", "")).strip())
+            if cid and lnk:
+                mapa_links[cid] = lnk
+
+    # Filtros: Disciplina + Status
+    c_disc, c_stat = st.columns([1.6, 1])
+    disciplinas = ["Todas"] + sorted(df_u["_disc"].unique().tolist())
+    disc_sel = c_disc.selectbox("Disciplina", disciplinas, key="disc_simples_mat")
+    status_sel = c_stat.selectbox(
+        "Status",
+        ["Todas", "Corrigidas", "Aguardando espelho"],
+        key="disc_simples_status",
+    )
+
+    df_filt = df_u.copy()
+    if disc_sel != "Todas":
+        df_filt = df_filt[df_filt["_disc"] == disc_sel]
+    if status_sel == "Corrigidas":
+        df_filt = df_filt[df_filt["_corrigida"]]
+    elif status_sel == "Aguardando espelho":
+        df_filt = df_filt[~df_filt["_corrigida"]]
+
+    if df_filt.empty:
+        st.info("Nenhuma discursiva encontrada para esse filtro.")
+        return
+
+    # Escolha da questão
+    labels_q: dict[str, str] = {}
+    for _, row in df_filt.iterrows():
+        dt_s = row["_dt"].strftime("%d/%m/%Y") if pd.notna(row["_dt"]) else "Sem data"
+        nota_s = (
+            f"{row['_nota']:.1f}/{row['_max']:.1f} ({row['_pct']:.0f}%)"
+            if row["_corrigida"]
+            else "Aguardando espelho"
+        )
+        ref_extra = ""
+        if row["_sim"]:
+            ref_extra = f" · Sim. {row['_sim']}"
+        elif row["_assunto"]:
+            ref_extra = f" · {row['_assunto']}"
+        labels_q[row["_id"]] = f"{dt_s} | {row['_disc']}{ref_extra} — {nota_s}"
+
+    id_sel = st.selectbox(
+        "Escolha a questão:",
+        options=df_filt["_id"].tolist(),
+        format_func=lambda x: labels_q.get(x, x),
+        key="disc_simples_sel",
+    )
+    r = df_filt[df_filt["_id"] == id_sel].iloc[0]
+
+    # Resumo da questão selecionada
+    eh_corr = bool(r["_corrigida"])
+    badge_cls = "badge-meta badge-done" if eh_corr else "badge-meta"
+    badge_txt = (
+        f"CORRIGIDA · {r['_nota']:.1f}/{r['_max']:.1f} ({r['_pct']:.1f}%)"
+        if eh_corr
+        else "RASCUNHO · AGUARDANDO ESPELHO"
+    )
+    dt_str = r["_dt"].strftime("%d/%m/%Y") if pd.notna(r["_dt"]) else "—"
+    tempo_str = fmt_horas(r["_tempo"]) if r["_tempo"] > 0 else "—"
+    detalhe_ref = ""
+    if r["_sim"]:
+        detalhe_ref += f" · Simulado: {esc(r['_sim'])}"
+    if r["_assunto"]:
+        detalhe_ref += f" · Assunto/Caderno: {esc(r['_assunto'])}"
+    href_tec = mapa_links.get(r["_assunto"], "")
+    link_html = (
+        f' · <a class="checklist-link" href="{href_tec}" target="_blank" rel="noopener noreferrer">Abrir no TEC ↗</a>'
+        if href_tec
+        else ""
+    )
+
+    st.markdown(
+        f'<div class="meta-card{" done" if eh_corr else ""}">'
+        f'<span class="{badge_cls}">{esc(badge_txt)}</span>'
+        f'<div style="font-size:1.12rem; font-weight:700; color:#f8fafc;">'
+        f'{esc(r["_disc"])}'
+        f"</div>"
+        f'<div class="kpi-sub">📅 {dt_str} · ⏱ {tempo_str}{detalhe_ref}{link_html}</div>'
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
+    # 1. Enunciado
+    st.markdown("#### Enunciado")
+    enunc_txt = str(r["_enunc"]).strip() or "— Enunciado não informado —"
+    st.markdown(
+        f'<div class="flashcard-box">'
+        f'<div class="flashcard-text" style="font-size:0.95rem; white-space:pre-wrap;">{esc(enunc_txt)}</div>'
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
+    # 2. Sua resposta × Espelho da banca (lado a lado)
+    col_resp, col_esp = st.columns(2)
+    with col_resp:
+        st.markdown("#### O que você escreveu")
+        resp_txt = str(r["_resp"]).strip() or "— Resposta não registrada —"
+        st.markdown(
+            f'<div class="flashcard-box">'
+            f'<div class="flashcard-text" style="font-size:0.95rem; white-space:pre-wrap;">{esc(resp_txt)}</div>'
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+    with col_esp:
+        st.markdown("#### Espelho da banca")
+        esp_txt = str(r["_espelho"]).strip() or "— Espelho ainda não cadastrado —"
+        st.markdown(
+            f'<div class="flashcard-answer">'
+            f'<div class="flashcard-text" style="font-size:0.95rem; white-space:pre-wrap;">{esc(esp_txt)}</div>'
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+
+    # 3. Correção geral da IA
+    st.markdown("#### Correção da IA")
+    fb_txt = str(r["_fb"]).strip()
+    if fb_txt:
+        st.markdown(
+            f'<div class="flashcard-box">'
+            f'<div class="flashcard-text" style="font-size:0.95rem; white-space:pre-wrap;">{esc(fb_txt)}</div>'
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.info("Esta questão ainda não recebeu correção da IA.")
+
+    # 4. Recomendações e pontos de melhoria
+    erros_lista = parse_erros_json(r["_erros_raw"])
+    st.markdown(f"#### Recomendações e pontos de melhoria ({len(erros_lista)})")
+    if not erros_lista:
+        st.info("Nenhuma recomendação estruturada registrada para esta questão.")
+        return
+
+    erros_ord = sorted(
+        erros_lista,
+        key=lambda e: para_float(e.get("impacto_pontos", 0), 0.0) or 0.0,
+        reverse=True,
+    )
+    for idx_e, err in enumerate(erros_ord, start=1):
+        cat_raw = str(err.get("categoria", "")).strip().lower()
+        cat_lbl = CAT_ERRO_DISC.get(cat_raw, str(err.get("categoria", "Outro")).strip() or "Outro")
+        imp = max(0.0, para_float(err.get("impacto_pontos", 0), 0.0) or 0.0)
+        trecho = str(err.get("trecho_aluno", "")).strip() or "—"
+        explic = str(err.get("explicacao", "")).strip() or "—"
+        sugest = str(err.get("sugestao_correcao", "")).strip() or "—"
+
+        st.markdown(
+            f'<div class="flashcard-box erro">'
+            f'<span class="badge-meta badge-err">{idx_e}. {esc(cat_lbl)} · −{imp:.1f} pts</span>'
+            f'<div class="kpi-sub" style="margin-top:8px;"><b>Trecho / omissão:</b> {esc(trecho)}</div>'
+            f'<div class="kpi-sub" style="margin-top:6px;"><b>O que ajustar:</b> {esc(explic)}</div>'
+            f'<div class="kpi-sub" style="margin-top:6px; color:#a7f3d0;"><b>Recomendação:</b> {esc(sugest)}</div>'
+            f"</div>",
+            unsafe_allow_html=True,
+        )
 
 def aba_revisao_ativa(user: dict):
     st.subheader("Revisão Ativa & Caderno de Erros")
@@ -4015,7 +4231,14 @@ def main():
             st.session_state.pop("user", None)
             st.rerun()
 
-    titulos_tabs = ["🎯 Metas", "📚 Teoria & Lei Seca", "🧠 Revisão Ativa", "📊 Desempenho", "🤖 Mentor IA"]
+    titulos_tabs = [
+        "🎯 Metas",
+        "📚 Teoria & Lei Seca",
+        "✍️ Discursivas",
+        "🧠 Revisão Ativa",
+        "📊 Desempenho",
+        "🤖 Mentor IA",
+    ]
     if user["is_admin"]:
         titulos_tabs.append("⚙️ Admin")
 
@@ -4025,13 +4248,15 @@ def main():
     with tabs[1]:
         aba_teoria_lei(user)
     with tabs[2]:
-        aba_revisao_ativa(user)
+        aba_discursivas(user)
     with tabs[3]:
-        aba_desempenho(user)
+        aba_revisao_ativa(user)
     with tabs[4]:
+        aba_desempenho(user)
+    with tabs[5]:
         aba_mentor_ia(user)
     if user["is_admin"]:
-        with tabs[5]:
+        with tabs[6]:
             aba_admin()
 
 
